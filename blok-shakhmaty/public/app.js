@@ -20,7 +20,7 @@ const DEF = () => ({
   rewardedOnline:{}, token:'', tab:'path',
   portals:['normal'], pets:[], pet:'', up:{ wisdom:0, luck:0, strength:0 }, rank:0,
   stats:{ lessons:0, knight:0, escapes:0, puzzles:0, perfect:0, tournaments:0 }, ach:{}, ev:{}, birthday:'', bdayYear:0,
-  pathMode:'lessons', advWorld:'normal', tour:null, items:{ fish:0, meat:0, leather:0, saddle:0 }, secPass:{},
+  ui:'kids', pathMode:'lessons', advWorld:'normal', tour:null, items:{ fish:0, meat:0, leather:0, saddle:0 }, secPass:{},
 });
 Object.assign(PUZZLES, ADV.FIRE_PUZZLES);
 BOTS.push(...ADV.FIRE_BOTS, { ...ADV.PIRATE_BOT, hidden:true });
@@ -261,6 +261,7 @@ app.addEventListener('click', e => {
 });
 function go(s) { if (screen === 'fall' && s !== 'fall') stopFall(); if (s === 'friends') FR.loaded = false; screen = s; if (s !== 'online') leaveOnline(); render(); window.scrollTo(0, 0); }
 function render() {
+  applyUI();
   if (!S.onboarded) return renderOnboarding();
   ({ tab: renderTab, stars: renderStars, puzzle: renderPuzzle, bot: renderBotGame, online: renderOnline, break: renderBreak, world: renderWorld, fall: renderFall, friends: renderFriends, castle: renderCastle, secrets: renderSecrets })[screen]();
 }
@@ -271,8 +272,9 @@ function renderOnboarding() {
   acts = {};
   if (onb.step === 0) {
     app.innerHTML = `<div class="wrap full center">
-      <div class="logo mt2">БЛОК<br>ШАХМАТЫ</div>
-      <img class="px" src="${ART.avatarURL('cat')}" style="height:170px;margin:18px 0 6px">
+      <div class="hero-board mt2">${heroBoard()}</div>
+      <div class="logo" style="margin-top:18px;font-size:30px">Блок-Шахматы</div>
+      <img class="px" src="${ART.avatarURL('cat')}" style="height:120px;margin:10px 0 0">
       <h2>Привет! Это ты — котик 🐱</h2>
       <p class="muted">Учись шахматам, играй с друзьями и собирай пазлы, костюмы и кубики!</p>
       <input class="inp mt" id="nm" maxlength="20" placeholder="Как тебя зовут?" value="${esc(S.name)}">
@@ -288,10 +290,12 @@ function renderOnboarding() {
     app.innerHTML = `<div class="wrap full"><h2 class="mt">Что тебе больше нравится?</h2>
       <div class="level" data-act="st" data-a="0"><span>🧟</span><div><b>Блочные существа</b><small>Звери, скелеты, зомби, дракон — всё из кубиков</small></div></div>
       <div class="level" data-act="st" data-a="1"><span>🐼</span><div><b>Только животные</b><small>Котики, собачки, панды, совы — без монстров</small></div></div>
+      <div class="level" data-act="st" data-a="2"><span>♞</span><div><b>Классика для взрослых</b><small>Деревянная доска, классические фигуры, стеклянный дизайн</small></div></div>
       <p class="muted center">Это можно поменять потом в профиле</p></div>`;
     acts.st = d => {
       S.animalsOnly = d.a === '1';
       S.pieceSet = S.animalsOnly ? 'cats' : 'blocky';
+      if (d.a === '2') { S.ui = 'classic'; S.board = 'walnut'; S.pieceSet = 'wood'; }
       S.level = onb.level;
       applyLevel(onb.level);
       S.onboarded = true; S.tab = 'path'; save();
@@ -300,6 +304,17 @@ function renderOnboarding() {
     };
   }
 }
+// Мини-доска с деревянными фигурами для экрана входа
+function heroBoard() {
+  const row = ['r','n','b','q','k','b','n','r'];
+  let h = '';
+  for (let r = 0; r < 4; r++) for (let f = 0; f < 8; f++) {
+    const light = (r + f) % 2 === 0;
+    const pc = r === 0 ? [row[f], 'b'] : r === 1 ? ['p', 'b'] : r === 2 ? (f === 4 ? ['p', 'w'] : null) : r === 3 ? (f === 6 ? ['n', 'w'] : null) : null;
+    h += `<div style="background-image:url(${ART.woodTileURL(light ? '#e8c99a' : '#7b4a2a', r * 8 + f)})">${pc ? `<img src="${ART.woodPieceURL(pc[0], pc[1])}">` : ''}</div>`;
+  }
+  return h;
+}
 function applyLevel(lv) {
   const start = LEVELS.find(l => l.id === lv).startUnit;
   PATH.forEach((u, i) => { if (i < start) u.nodes.forEach(n => S.done[n.id] = 1); });
@@ -307,6 +322,17 @@ function applyLevel(lv) {
 
 // ================= Главные вкладки =================
 const TABS = [['path','🗺️','Путь'],['play','⚔️','Играть'],['puzzles','🧩','Пазлы'],['wardrobe','👕','Гардероб'],['me','🐱','Я']];
+// Линейные иконки для классического стиля
+const ICONS = {
+  path: '<path d="M4 19c4 0 4-6 8-6s4 6 8 6M8 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M16 4l3 3l-3 3"/>',
+  play: '<path d="M8 20h8M9 20l1-5h4l1 5M9.5 15c-1-1-1.5-2.5-1-4l2-4l-1.5-2h4c2.5 1 4 3.5 3.5 6l-1 4"/>',
+  puzzles: '<path d="M5 9V5h4a2 2 0 1 1 4 0h4v4a2 2 0 1 1 0 4v4h-4a2 2 0 1 0-4 0H5v-4a2 2 0 1 0 0-4z"/>',
+  wardrobe: '<path d="M12 6a2 2 0 1 1 2 2l-2 1.5L3 16h18l-9-6.5"/>',
+  me: '<path d="M12 12a4 4 0 1 0 0-8a4 4 0 1 0 0 8zM4 21c1-4 4.5-6 8-6s7 2 8 6"/>',
+};
+const icon = (id, size = 24) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[id]}</svg>`;
+const classic = () => S.ui === 'classic' || !S.onboarded;
+function applyUI() { document.body.classList.toggle('classic', classic()); document.querySelector('meta[name=theme-color]').content = classic() ? '#1a120c' : '#58cc02'; }
 function hud() {
   const left = Math.max(0, S.potionUntil - Date.now());
   return `<div class="hud"><div class="hud-top">
@@ -330,7 +356,7 @@ function renderTab() {
   acts = { tab: d => { S.tab = d.t; save(); render(); window.scrollTo(0, 0); } };
   const body = ({ path: tabPath, play: tabPlay, puzzles: tabPuzzles, wardrobe: tabWardrobe, me: tabMe })[S.tab]();
   app.innerHTML = `<div class="wrap">${hud()}${body}</div>
-    <nav class="tabs"><div class="in">${TABS.map(([id, ic, nm]) => `<button class="${S.tab === id ? 'on' : ''}" data-act="tab" data-t="${id}"><span>${ic}</span>${nm}</button>`).join('')}</div></nav>`;
+    <nav class="tabs"><div class="in">${TABS.map(([id, ic, nm]) => `<button class="${S.tab === id ? 'on' : ''}" data-act="tab" data-t="${id}"><span>${classic() ? icon(id) : ic}</span>${nm}</button>`).join('')}</div></nav>`;
 }
 
 // ---------- Путь ----------
@@ -523,6 +549,12 @@ function tabWardrobe() {
 // ---------- Я ----------
 function tabMe() {
   acts.set = d => { S[d.k] = d.v; save(); render(); };
+  acts.ui = d => {
+    if (d.v === S.ui) return;
+    if (d.v === 'classic') { S.kidsLook = { board: S.board, pieceSet: S.pieceSet }; S.board = 'walnut'; S.pieceSet = 'wood'; }
+    else if (S.kidsLook) { S.board = S.kidsLook.board; S.pieceSet = S.kidsLook.pieceSet; }
+    S.ui = d.v; save(); render(); toast(d.v === 'classic' ? '♞ Классический стиль: дерево и стекло' : '🧸 Детский стиль');
+  };
   acts.animals = () => { S.animalsOnly = !S.animalsOnly; if (S.animalsOnly && S.pieceSet === 'blocky') S.pieceSet = 'cats'; save(); render(); toast(S.animalsOnly ? '🐼 Только животные' : '🧟 Блочные существа'); };
   acts.rename = () => { const n = prompt('Твоё имя', S.name); if (n && n.trim()) { S.name = n.trim().slice(0, 20); save(); render(); } };
   acts.world = () => S.hasWorld ? go('world') : toast('Площадка выпадает в подарке за новый уровень ⭐');
@@ -545,6 +577,8 @@ function tabMe() {
     <div class="card mt switch"><div><b>🎂 Мой день рождения</b><div class="muted" style="font-size:13px">В этот день игра подарит 💎 ${ADV.BIRTHDAY_GIFT} и колпак</div></div>
       <div style="display:flex;gap:4px"><select id="bdD" class="inp" style="padding:8px;width:64px">${['', ...Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'))].map(v => `<option ${S.birthday.slice(3) === v ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <select id="bdM" class="inp" style="padding:8px;width:92px">${['', 'янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'].map((m, i) => `<option value="${i ? String(i).padStart(2, '0') : ''}" ${S.birthday.slice(0, 2) === String(i).padStart(2, '0') ? 'selected' : ''}>${m}</option>`).join('')}</select></div></div>
+    <div class="label">Стиль игры</div>
+    <div class="seg"><button class="${!classic() ? 'on' : ''}" data-act="ui" data-v="kids">🧸 Детский</button><button class="${classic() ? 'on' : ''}" data-act="ui" data-v="classic">♞ Классика · дерево</button></div>
     <div class="label">Фигуры</div>
     <div class="opts">${Object.entries(ART.PIECE_SETS).map(([id, ps]) => `<div class="opt ${S.pieceSet === id ? 'on' : ''}" data-act="set" data-k="pieceSet" data-v="${id}">
       <div class="pv">${['k', 'q', 'n', 'p'].map(t => id === 'classic' ? `<span class="glyph w" style="font-size:28px">${GLYPH[t]}&#xFE0E;</span>` : `<img src="${pieceSrc(t, 'w', id)}">`).join('')}</div>${esc(ps.name)}</div>`).join('')}</div>
@@ -572,20 +606,22 @@ document.addEventListener('click', e => {
 // ================= Доска =================
 const GLYPH = { k:'♚', q:'♛', r:'♜', b:'♝', n:'♞', p:'♟' };
 const FILES = 'abcdefgh';
-function pieceSrc(type, color, set = S.pieceSet) { return ART.setPieceURL(set, type, color); }
+function pieceSrc(type, color, set = S.pieceSet) { return ART.PIECE_SETS[set] && ART.PIECE_SETS[set].svg ? ART.svgPieceURL(set, type, color) : ART.setPieceURL(set, type, color); }
 function tileFor(boardId, light, i) {
   const B = ART.BOARDS[boardId];
+  if (B.wood) return ART.woodTileURL(light ? B.light : B.dark, i % 8);
   return ART.tileURL(light ? B.light : B.dark, B.noise, B.planks, i % 5);
 }
 function pieceHTML(p) {
   if (S.pieceSet === 'classic') return `<span class="glyph ${p.color}">${GLYPH[p.type]}&#xFE0E;</span>`;
-  const small = p.type === 'p' && S.pieceSet !== 'blocky' ? 'small' : '';
-  return `<img class="pc ${small}" src="${pieceSrc(p.type, p.color)}">`;
+  const svg = ART.PIECE_SETS[S.pieceSet] && ART.PIECE_SETS[S.pieceSet].svg;
+  const small = p.type === 'p' && !svg && S.pieceSet !== 'blocky' ? 'small' : '';
+  return `<img class="pc ${small} ${svg ? 'smooth' : ''}" src="${pieceSrc(p.type, p.color)}">`;
 }
 // o: { get(sq) → {type,color}|null, flipped, sel, targets:Set, last, check, stars:Set, hint:[sq] }
 function boardHTML(o) {
   let h = '';
-  const bev = S.board !== 'classic' ? 'bev' : '';
+  const bev = S.board !== 'classic' && !ART.BOARDS[S.board].wood ? 'bev' : '';
   for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
     const rr = o.flipped ? 7 - r : r, ff = o.flipped ? 7 - f : f;
     const sq = FILES[ff] + (8 - rr);
@@ -603,7 +639,7 @@ function boardHTML(o) {
     if (r === 7) inner += `<span class="co f">${FILES[ff]}</span>`;
     h += `<div class="${cls}" data-act="sq" data-sq="${sq}" style="background-image:url(${tileFor(S.board, light, rr * 3 + ff)})">${inner}</div>`;
   }
-  return `<div class="board">${h}</div>`;
+  return `<div class="board ${ART.BOARDS[S.board].wood ? 'woodboard' : ''}">${h}</div>`;
 }
 function kingSq(chess) { if (!chess.inCheck()) return null; for (const row of chess.board()) for (const p of row) if (p && p.type === 'k' && p.color === chess.turn()) return p.square; }
 function capturedHTML(chess, side) {
