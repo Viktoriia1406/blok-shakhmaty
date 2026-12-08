@@ -295,3 +295,21 @@ body.classic .bubble{background:rgba(30,22,16,.85);color:#f4ede4;border:1px soli
 .hero-board div{aspect-ratio:1;background-size:100% 100%;display:grid;place-items:center}
 .hero-board img{width:88%;height:88%}
 body.classic .level span{filter:saturate(.9)}
+
+/* ===== Единый стеклянный стиль: цвета из темы, без «прыгающих» анимаций ===== */
+body.classic{background:radial-gradient(900px 600px at 15% -10%,var(--b1,#7a4a28) 0%,transparent 60%),radial-gradient(800px 700px at 100% 30%,var(--b2,#3d5a80) 0%,transparent 55%),radial-gradient(700px 600px at 0% 100%,var(--b3,#5a3e2b) 0%,transparent 60%),var(--base,#140e0a);background-attachment:fixed}
+body.classic .btn:not(.white):not(.blue):not(.red):not(.gold){background:linear-gradient(180deg,var(--a1),var(--a2))}
+body.classic .node{background:linear-gradient(180deg,var(--a1),var(--a2)) !important}
+body.classic .bar>i,body.classic .bar.green>i{background:linear-gradient(90deg,var(--hl),var(--a2))}
+body.classic .tabs button.on,body.classic .xpbar .lvl{color:var(--hl)}
+body.classic .item.on,body.classic .opt.on,body.classic .level.on,body.classic .player.turn{border-color:var(--hl)}
+body.classic .code-big{color:var(--hl)}
+.node.cur,.chest,.sq .star{animation:none !important}
+.chest{transition:transform .2s}.chest:hover{transform:scale(1.05)}
+body.classic .unit{color:#fff}
+body.classic .logo{font-weight:300}
+/* превью наборов фигур: строго внутри карточки */
+.opt{overflow:hidden}
+.opt .pv{overflow:hidden;gap:1px;width:100%}
+.opt .pv img,.opt .pv .glyph{width:23%;height:30px;object-fit:contain;flex:0 0 23%}
+.opt .pv img{image-rendering:auto}

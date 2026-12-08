@@ -148,6 +148,46 @@ export const PATH = [
     { id:'bot-drgold', type:'bot', bot:'drgold' },
     { id:'bot-drgem', type:'bot', bot:'drgem' },
   ]},
+  { title:'Особый раздел', name:'🎄 Новогодний', color:'#1d3557', free:true, icon:'🎁', nodes:[
+    { id:'ny-1', type:'puzzles', title:'Подарки под ёлкой', set:['cap1','cap3'] },
+    { id:'ny-2', type:'puzzles', title:'Снежные маты', set:['m2','m8','m9'] },
+    { id:'ny-bot1', type:'bot', bot:'bunny' },
+    { id:'ny-3', type:'puzzles', title:'Ёлочные звёзды', set:['m12','m5'] },
+    { id:'ny-bot2', type:'bot', bot:'drice' },
+  ]},
+  { title:'Особый раздел', name:'🎃 Хэллоуинский', color:'#5a189a', free:true, icon:'🎃', nodes:[
+    { id:'hw-1', type:'puzzles', title:'Тыквенные загадки', set:['m6','m15'] },
+    { id:'hw-bot1', type:'bot', bot:'skeleton' },
+    { id:'hw-2', type:'puzzles', title:'Ночь мата', set:['m10','m13','m16'] },
+    { id:'hw-bot2', type:'bot', bot:'zombie' },
+  ]},
+  { title:'Особый раздел', name:'✨ Волшебный лес', color:'#2d6a4f', free:true, icon:'🍄', nodes:[
+    { id:'mf-1', type:'puzzles', title:'Тропа фей', set:['f1','f3'] },
+    { id:'mf-2', type:'puzzles', title:'Говорящие деревья', set:['c1','c4'] },
+    { id:'mf-bot1', type:'bot', bot:'fox' },
+    { id:'mf-3', type:'puzzles', title:'Волшебное озеро', set:['m11','m14'] },
+    { id:'mf-bot2', type:'bot', bot:'golem' },
+  ]},
+  { title:'Особый раздел', name:'🔮 Звёздная магия', color:'#240046', free:true, icon:'🔮', nodes:[
+    { id:'sm-1', type:'puzzles', title:'Созвездия', set:['f2','f5','f6'] },
+    { id:'sm-bot1', type:'bot', bot:'drgem' },
+    { id:'sm-2', type:'puzzles', title:'Звездопад', set:['m17','m18','c2','c3'] },
+    { id:'sm-bot2', type:'bot', bot:'phoenix' },
+  ]},
+  { title:'Для взрослого стиля', name:'🏴‍☠️ Пиратское море', color:'#14213d', free:true, adult:true, icon:'⚓', nodes:[
+    { id:'pr-1', type:'puzzles', title:'Карта сокровищ', set:['cap2','cap4','m15'] },
+    { id:'pr-2', type:'puzzles', title:'Абордаж', set:['m1','m10','m13'] },
+    { id:'pr-bot1', type:'bot', bot:'pirateskel' },
+    { id:'pr-3', type:'puzzles', title:'Шторм', set:['m16','m17','f2'] },
+    { id:'pr-bot2', type:'bot', bot:'drwater' },
+  ]},
+  { title:'Для взрослого стиля', name:'🪄 Академия магии', color:'#3c096c', free:true, adult:true, icon:'📜', nodes:[
+    { id:'ma-1', type:'puzzles', title:'Первое заклинание', set:['f3','m12'] },
+    { id:'ma-2', type:'puzzles', title:'Зельеварение', set:['m6','f6','c3'] },
+    { id:'ma-bot1', type:'bot', bot:'owlsky' },
+    { id:'ma-3', type:'puzzles', title:'Экзамен архимага', set:['m14','f5','m18','c1'] },
+    { id:'ma-bot2', type:'bot', bot:'phoenix' },
+  ]},
 ];
 
 // Готовые сообщения в партии

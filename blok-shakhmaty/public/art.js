@@ -756,3 +756,57 @@ export function svgPieceURL(set, type, color) {
   if (!cache.has(key)) cache.set(key, 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(charPieceSVG(set, type, color)))));
   return cache.get(key);
 }
+
+// ---------- «Пиратское море» и «Академия магии» (свои персонажи, SVG) ----------
+CHAR_SVG.pirates = {
+  p: BASE_SVG + `<path d="M38 52h24l5 32H33z" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M37 60h26M36 68h28M35 76h30" stroke="{R}" stroke-width="3"/>
+     <circle cx="50" cy="40" r="10" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M39 38c0-9 22-9 22 0z" fill="{R}" stroke="{S}" stroke-width="1.5"/><path d="M60 36l7 3l-6 3z" fill="{R}"/>
+     <circle cx="46" cy="41" r="1.6" fill="{D}"/><circle cx="54" cy="41" r="1.6" fill="{D}"/>`,
+  n: BASE_SVG + `<path d="M46 84c-8-4-10-12-4-18c6-6 14-8 14-18c0-6-4-10-10-10l-8 2c-3-6 2-12 10-14c12-2 22 8 20 22c-1 10-8 16-12 22c-3 5-2 10 2 12c-4 2-8 3-12 2z" fill="url(#F)" stroke="{S}" stroke-width="2" stroke-linejoin="round"/>
+     <path d="M62 20l6-6M66 26l8-3M67 33l8 1" stroke="{A}" stroke-width="2.5" stroke-linecap="round"/><circle cx="54" cy="25" r="2.4" fill="{D}"/><path d="M38 30l-8 3l8 2" fill="url(#F)" stroke="{S}" stroke-width="1.5"/>`,
+  b: BASE_SVG + `<path d="M38 50h24l5 34H33z" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M50 50v34" stroke="{A}" stroke-width="2"/>
+     <circle cx="50" cy="38" r="9" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M36 30h28l-4-8H40z" fill="{D}" stroke="{S}" stroke-width="1.5"/>
+     <rect x="54" y="34" width="22" height="6" rx="2" fill="{A}" stroke="{S}" stroke-width="1.5" transform="rotate(-20 54 37)"/><circle cx="47" cy="38" r="1.6" fill="{D}"/>`,
+  r: BASE_SVG + `<path d="M38 84l4-58h16l4 58z" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M40 70h20M41 56h18M42 42h16" stroke="{R}" stroke-width="5"/>
+     <rect x="40" y="16" width="20" height="10" fill="{D}" stroke="{S}" stroke-width="1.5"/><rect x="44" y="18" width="12" height="6" fill="{L}"/><path d="M38 16l12-9l12 9z" fill="{R}" stroke="{S}" stroke-width="1.5"/>
+     <path d="M56 21l22-6v12z" fill="{L}" opacity=".45"/>`,
+  q: BASE_SVG + `<path d="M30 84c3-14 8-26 12-34h16c4 8 9 20 12 34z" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M50 52v32" stroke="{A}" stroke-width="2"/>
+     <path d="M40 34c0 10 4 16 10 18c6-2 10-8 10-18z" fill="{D}"/><circle cx="50" cy="38" r="8" fill="url(#F)" stroke="{S}" stroke-width="2"/>
+     <path d="M32 30c6-6 30-6 36 0l-6-10c-8-4-16-4-24 0z" fill="{D}" stroke="{S}" stroke-width="1.5"/><path d="M58 20c8-8 18-6 20 0c-6-2-12 0-16 4z" fill="{R}" stroke="{S}" stroke-width="1"/>
+     <path d="M66 48l12-20" stroke="{L}" stroke-width="3" stroke-linecap="round"/><path d="M62 52h8" stroke="{A}" stroke-width="3" stroke-linecap="round"/>`,
+  k: BASE_SVG + `<path d="M28 84c3-16 8-28 14-36h16c6 8 11 20 14 36z" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M44 52h12M42 62h16M41 72h18" stroke="{A}" stroke-width="2" stroke-dasharray="2 3"/>
+     <circle cx="50" cy="36" r="9" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M41 38c2 12 16 12 18 0l-2 10c-4 4-10 4-14 0z" fill="{D}" stroke="{S}" stroke-width="1"/>
+     <path d="M26 30c8-8 40-8 48 0l-8-14c-10-5-22-5-32 0z" fill="{D}" stroke="{S}" stroke-width="1.5"/>
+     <path d="M50 14v10M46 18h8M45 24c2 3 8 3 10 0" stroke="{A}" stroke-width="2" fill="none" stroke-linecap="round"/>`,
+};
+CHAR_SVG.magic = {
+  p: BASE_SVG + `<path d="M38 52h24l5 32H33z" fill="url(#F)" stroke="{S}" stroke-width="2"/><rect x="42" y="62" width="16" height="12" rx="1.5" fill="{R}" stroke="{S}" stroke-width="1.2"/><path d="M50 62v12" stroke="{A}" stroke-width="1"/>
+     <circle cx="50" cy="42" r="9" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M50 14l11 24H39z" fill="{D}" stroke="{S}" stroke-width="1.5" stroke-linejoin="round"/>
+     <ellipse cx="50" cy="38" rx="14" ry="3" fill="{D}" stroke="{S}" stroke-width="1.2"/><path d="M50 22l1.2 2.6l2.8.3l-2.1 1.9l.6 2.8l-2.5-1.4l-2.5 1.4l.6-2.8l-2.1-1.9l2.8-.3z" fill="{A}"/>`,
+  n: BASE_SVG + `<path d="M30 84c0-16 6-24 16-30c-8 2-14 0-17-4l12-20c3-8 10-14 18-15l4-8l5 9c9 6 14 18 14 34c0 13-3 24-7 34z" fill="url(#F)" stroke="{S}" stroke-width="2" stroke-linejoin="round"/>
+     <path d="M47 18l-9-16l15 13z" fill="{A}" stroke="{S}" stroke-width="1.2"/><path d="M42 8l6 4M44 13l5 2" stroke="{S}" stroke-width="1"/>
+     <path d="M66 14c6 6 8 16 6 28c4-6 6-16 2-24z" fill="{R}" opacity=".9"/><path d="M70 24c4 6 4 14 2 22" stroke="{L}" stroke-width="2" fill="none"/><circle cx="48" cy="31" r="2.6" fill="{D}"/>`,
+  b: BASE_SVG + `<path d="M34 84l7-34h18l7 34z" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M50 50v34" stroke="{A}" stroke-width="1.5"/>
+     <circle cx="50" cy="42" r="8" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M42 44c1 12 15 12 16 0l-3 16h-10z" fill="{L}" stroke="{S}" stroke-width="1"/>
+     <path d="M50 4c4 10 12 22 16 32H34c4-10 12-22 16-32z" fill="{D}" stroke="{S}" stroke-width="1.5" stroke-linejoin="round"/><ellipse cx="50" cy="36" rx="18" ry="3.5" fill="{D}" stroke="{S}" stroke-width="1.2"/>
+     <circle cx="47" cy="22" r="1.8" fill="{A}"/><circle cx="54" cy="28" r="1.4" fill="{A}"/><path d="M52 14a3 3 0 1 0 2 5a4 4 0 0 1-2-5z" fill="{A}"/>
+     <line x1="72" y1="22" x2="70" y2="84" stroke="{D}" stroke-width="3"/><path d="M72 22l-5-8h10z" fill="{R}" stroke="{S}" stroke-width="1"/>`,
+  r: BASE_SVG + `<path d="M36 84l4-50h20l4 50z" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M34 34h32l-16-20z" fill="{D}" stroke="{S}" stroke-width="1.5" stroke-linejoin="round"/>
+     <path d="M50 4l5 8l-5 6l-5-6z" fill="{R}" stroke="{S}" stroke-width="1"/><path d="M45 50a5 5 0 0 1 10 0v8H45z" fill="{D}"/><circle cx="50" cy="68" r="3" fill="{A}"/>
+     <path d="M38 76l24-30" stroke="{A}" stroke-width="1" stroke-dasharray="2 4" opacity=".8"/>`,
+  q: BASE_SVG + `<path d="M28 84c4-14 10-26 14-36h16c4 10 10 22 14 36z" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M38 64c8 4 16 4 24 0" stroke="{A}" stroke-width="2" fill="none"/>
+     <path d="M38 34c0-12 24-12 24 0c0 10-4 16-12 18c-8-2-12-8-12-18z" fill="{D}"/><circle cx="50" cy="35" r="8" fill="url(#F)" stroke="{S}" stroke-width="2"/>
+     <path d="M42 26l3-8l5 5l5-5l3 8z" fill="{A}" stroke="{S}" stroke-width="1.2"/><line x1="72" y1="20" x2="70" y2="84" stroke="{D}" stroke-width="3"/>
+     <path d="M78 14a10 10 0 1 1-12 12a8 8 0 1 0 12-12z" fill="{A}" stroke="{S}" stroke-width="1"/>`,
+  k: BASE_SVG + `<path d="M24 84c3-16 8-28 14-36h24c6 8 11 20 14 36z" fill="{D}" stroke="{S}" stroke-width="2"/><path d="M40 48h20l3 36H37z" fill="url(#F)" stroke="{S}" stroke-width="2"/>
+     <circle cx="50" cy="38" r="8.5" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M42 40c1 14 15 14 16 0l-2 18h-12z" fill="{L}" stroke="{S}" stroke-width="1"/>
+     <path d="M38 30l3-14l5 6l4-10l4 10l5-6l3 14z" fill="{A}" stroke="{S}" stroke-width="1.5" stroke-linejoin="round"/><circle cx="50" cy="20" r="2" fill="{R}"/>
+     <circle cx="70" cy="58" r="7" fill="{R}" stroke="{S}" stroke-width="1.5"/><circle cx="68" cy="56" r="2" fill="{L}" opacity=".8"/>`,
+};
+CHAR_MATS.pirates = { w:{ a:'#fff8ea', b:'#ead9b6', c:'#c8ab7a', S:'#5a4020', A:'#d4a64a', D:'#3a2a1c', L:'#ffffff', R:'#b3263a' },
+                      b:{ a:'#3c5a78', b:'#1f3348', c:'#0d1824', S:'#05090f', A:'#d4a64a', D:'#0a0f16', L:'#d9e6f2', R:'#8a1c2a' } };
+CHAR_MATS.magic   = { w:{ a:'#ffffff', b:'#e6ecff', c:'#b6c3ea', S:'#3a4470', A:'#f2c14e', D:'#3d4f9a', L:'#ffffff', R:'#7dd3fc' },
+                      b:{ a:'#6d4ca8', b:'#3b2470', c:'#1b0f38', S:'#0b0518', A:'#f2c14e', D:'#140a2a', L:'#d9c8ff', R:'#e879f9' } };
+PIECE_SETS.pirates = { name:'Пиратское море', sprites:null, svg:'pirates', desc:'Матросы, морской конёк, маяк, капитаны' };
+PIECE_SETS.magic = { name:'Академия магии', sprites:null, svg:'magic', desc:'Ученики, единорог, маги, волшебная башня' };
+{ const cl = PIECE_SETS.classic; delete PIECE_SETS.classic; PIECE_SETS.classic = cl; }

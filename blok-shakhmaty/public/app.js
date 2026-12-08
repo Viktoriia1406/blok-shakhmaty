@@ -3,17 +3,29 @@ import { Chess } from '/lib/chess.js';
 import * as ART from '/art.js';
 import { STAR_LESSONS, PUZZLES, BOTS, BOT_ALT, LEVELS, PATH, PHRASES, EMOJIS } from '/lessons.js';
 import * as ADV from '/adventure.js';
+import { startMusic, stopMusic, setMusicVolume, isPlaying } from '/music.js';
 import { PLANE_LEVELS, parse as planeParse, canStep, solved as planeSolved, solve as planeSolve } from '/plane.js';
 
 // ================= Состояние =================
-const KEY = 'blockchess_v1';
+// ---------- Игроки (профили) на этом устройстве ----------
+const PKEY = 'blockchess_profiles';
+let PROF = null;
+try { PROF = JSON.parse(localStorage.getItem(PKEY) || 'null'); } catch {}
+if (!PROF || !PROF.list) {
+  PROF = { active: 'p1', list: [] };
+  try { const old = localStorage.getItem('blockchess_v1'); if (old) { localStorage.setItem('blockchess_v1:p1', old); PROF.list.push({ id: 'p1', name: JSON.parse(old).name || 'Игрок' }); } } catch {}
+}
+const saveProf = () => { try { localStorage.setItem(PKEY, JSON.stringify(PROF)); } catch {} };
+if (!PROF.list.find(p => p.id === PROF.active)) PROF.list.push({ id: PROF.active, name: '' });
+saveProf();
+const KEY = 'blockchess_v1:' + PROF.active;
 const XP_PER_LEVEL = 100;
 const POTION_PRICE = 30, POTION_MIN = 10;
 const DEF = () => ({
   onboarded:false, name:'', level:1, animalsOnly:false,
   costume:'cat', acc:'', tool:'', shirt:'',
   owned:{ costumes:['cat','blackcat'], shirts:[''], acc:[], tools:[] },
-  pieces:{}, done:{}, diamonds:20, trophies:0, beaten:{},
+  pieces:{}, done:{}, diamonds:40, music:true, musicVol:0.5, trophies:0, beaten:{},
   xpLevel:1, xpBar:0, xpTotal:0, potionUntil:0, potions:1,
   streak:{ last:'', count:0 }, activities:0, planeLevel:0,
   pieceSet:'blocky', board:'grass', blocks:{}, hasWorld:false, world:{},
@@ -31,7 +43,11 @@ const RANKS = [
 let S;
 try { S = Object.assign(DEF(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { S = DEF(); }
 if (!S.token) S.token = (crypto.randomUUID ? crypto.randomUUID() : 'u' + Math.random().toString(36).slice(2) + Date.now());
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {}
+  const me = PROF.list.find(p => p.id === PROF.active);
+  if (me && S.name && me.name !== S.name) { me.name = S.name; saveProf(); }
+}
 // Переход со старой версии: персонаж всегда животное, новогодние наряды → украшения
 (function migrate() {
   const ny = { santa:'santahat', reindeer:'antlers', snowman:'scarf', tree:'treestar' };
@@ -262,30 +278,52 @@ app.addEventListener('click', e => {
 function go(s) { if (screen === 'fall' && s !== 'fall') stopFall(); if (s === 'friends') FR.loaded = false; screen = s; if (s !== 'online') leaveOnline(); render(); window.scrollTo(0, 0); }
 function render() {
   applyUI();
+  if (screen === 'profiles') return renderProfiles();
   if (!S.onboarded) return renderOnboarding();
-  ({ tab: renderTab, stars: renderStars, puzzle: renderPuzzle, bot: renderBotGame, online: renderOnline, break: renderBreak, world: renderWorld, fall: renderFall, friends: renderFriends, castle: renderCastle, secrets: renderSecrets })[screen]();
+  ({ tab: renderTab, stars: renderStars, puzzle: renderPuzzle, bot: renderBotGame, online: renderOnline, break: renderBreak, world: renderWorld, fall: renderFall, friends: renderFriends, castle: renderCastle, secrets: renderSecrets, profiles: renderProfiles })[screen]();
 }
 
 // ================= Первый вход =================
-let onb = { step: 0, level: 1 };
+let onb = { step: 'who', level: 1, adult: false };
 function renderOnboarding() {
   acts = {};
+  if (onb.step === 'who') {
+    app.innerHTML = `<div class="wrap full center">
+      <div class="hero-board mt2">${heroBoard()}</div>
+      <div class="logo" style="margin-top:18px;font-size:30px">Блок-Шахматы</div>
+      <h2 class="mt2">Кто играет?</h2>
+      <div class="level" data-act="who" data-a="0" style="text-align:left"><span>🧒</span><div><b>Я ребёнок</b><small>Весёлые персонажи, приключения, пазлы и костюмы</small></div></div>
+      <div class="level" data-act="who" data-a="1" style="text-align:left"><span>🧑</span><div><b>Я взрослый</b><small>Классические фигуры, деревянная доска, спокойный стеклянный дизайн</small></div></div>
+      ${(() => { const others = PROF.list.filter(p => p.id !== PROF.active).map(p => ({ ...p, st: loadProfile(p.id) })).filter(p => p.st && p.st.onboarded);
+        return others.length ? `<div class="label mt2">Уже играли? Продолжить как:</div><div class="bots">${others.map(p => `<div class="bot" data-act="cont" data-id="${p.id}">
+          ${avHTML({ costume: p.st.costume, acc: p.st.acc, tool: p.st.tool, shirt: p.st.shirt, pet: p.st.pet }, 50)}
+          <div class="info" style="text-align:left"><b>${esc(p.st.name)}</b><div class="muted" style="font-size:13px">⭐ Ур. ${p.st.xpLevel || 1} · 💎 ${p.st.diamonds || 0}</div></div><div style="font-size:22px">›</div></div>`).join('')}</div>` : ''; })()}</div>`;
+    acts.who = d => { onb.adult = d.a === '1'; onb.step = 0; render(); };
+    acts.cont = d => switchTo(d.id);
+    return;
+  }
   if (onb.step === 0) {
     app.innerHTML = `<div class="wrap full center">
       <div class="hero-board mt2">${heroBoard()}</div>
       <div class="logo" style="margin-top:18px;font-size:30px">Блок-Шахматы</div>
       <img class="px" src="${ART.avatarURL('cat')}" style="height:120px;margin:10px 0 0">
-      <h2>Привет! Это ты — котик 🐱</h2>
-      <p class="muted">Учись шахматам, играй с друзьями и собирай пазлы, костюмы и кубики!</p>
-      <input class="inp mt" id="nm" maxlength="20" placeholder="Как тебя зовут?" value="${esc(S.name)}">
-      <button class="btn mt2" data-act="next">Дальше</button></div>`;
+      <h2>${onb.adult ? 'Добро пожаловать!' : 'Привет! Это ты — котик 🐱'}</h2>
+      <p class="muted">${onb.adult ? 'Решайте задачи, играйте с ботами и друзьями по сети.' : 'Учись шахматам, играй с друзьями и собирай пазлы, костюмы и кубики!'}</p>
+      <input class="inp mt" id="nm" maxlength="20" placeholder="${onb.adult ? 'Ваше имя' : 'Как тебя зовут?'}" value="${esc(S.name)}">
+      <button class="btn mt2" data-act="next">Дальше</button>
+</div>`;
     acts.next = () => { const n = $('#nm').value.trim(); if (!n) return toast('Напиши своё имя'); S.name = n; save(); onb.step = 1; render(); };
   } else if (onb.step === 1) {
     app.innerHTML = `<div class="wrap full"><h2 class="mt">Как хорошо ты знаешь шахматы?</h2>
       ${LEVELS.map(l => `<div class="level ${onb.level === l.id ? 'on' : ''}" data-act="lv" data-id="${l.id}"><span>${l.icon}</span><div><b>${esc(l.title)}</b><small>${esc(l.text)}</small></div></div>`).join('')}
       <button class="btn mt" data-act="next">Дальше</button></div>`;
     acts.lv = d => { onb.level = +d.id; render(); };
-    acts.next = () => { onb.step = 2; render(); };
+    acts.next = () => {
+      if (!onb.adult) { onb.step = 2; return render(); }
+      S.ui = 'classic'; S.board = 'walnut'; S.pieceSet = 'wood'; S.adult = true;
+      S.level = onb.level; applyLevel(onb.level); S.onboarded = true; S.tab = 'path'; save();
+      go('tab'); toast('🎁 Подарок для старта: 40 💎 и бутылочка опыта!');
+    };
   } else {
     app.innerHTML = `<div class="wrap full"><h2 class="mt">Что тебе больше нравится?</h2>
       <div class="level" data-act="st" data-a="0"><span>🧟</span><div><b>Блочные существа</b><small>Звери, скелеты, зомби, дракон — всё из кубиков</small></div></div>
@@ -300,7 +338,7 @@ function renderOnboarding() {
       applyLevel(onb.level);
       S.onboarded = true; S.tab = 'path'; save();
       go('tab');
-      toast('🎁 Подарок для старта: 20 💎 и бутылочка опыта!');
+      toast('🎁 Подарок для старта: 40 💎 и бутылочка опыта!');
     };
   }
 }
@@ -332,7 +370,23 @@ const ICONS = {
 };
 const icon = (id, size = 24) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[id]}</svg>`;
 const classic = () => S.ui === 'classic' || !S.onboarded;
-function applyUI() { document.body.classList.toggle('classic', classic()); document.querySelector('meta[name=theme-color]').content = classic() ? '#1a120c' : '#58cc02'; }
+// Цвет приложения (стеклянная тема для всех)
+const THEMES = {
+  wood:     { name:'Дерево',     a1:'rgba(214,166,96,.85)', a2:'rgba(160,110,50,.85)', b1:'#7a4a28', b2:'#3d5a80', b3:'#5a3e2b', base:'#140e0a', hl:'#f6dca8' },
+  ocean:    { name:'Океан',      a1:'rgba(90,170,255,.85)', a2:'rgba(40,100,200,.85)', b1:'#1e5aa8', b2:'#0f766e', b3:'#1e3a8a', base:'#07101f', hl:'#bfe3ff' },
+  rose:     { name:'Розовый',    a1:'rgba(255,140,190,.85)', a2:'rgba(210,70,140,.85)', b1:'#be185d', b2:'#7c3aed', b3:'#9d174d', base:'#170a12', hl:'#ffd1e8' },
+  mint:     { name:'Мятный',     a1:'rgba(80,210,170,.85)', a2:'rgba(20,150,120,.85)', b1:'#0f766e', b2:'#4d7c0f', b3:'#065f46', base:'#06140f', hl:'#b9f5e0' },
+  violet:   { name:'Фиолетовый', a1:'rgba(170,130,255,.85)', a2:'rgba(110,60,210,.85)', b1:'#6d28d9', b2:'#be185d', b3:'#4c1d95', base:'#0e0818', hl:'#e3d5ff' },
+  graphite: { name:'Графит',     a1:'rgba(210,210,220,.55)', a2:'rgba(120,120,135,.65)', b1:'#3f3f46', b2:'#1f2937', b3:'#27272a', base:'#0a0a0b', hl:'#f4f4f5' },
+};
+function applyUI() {
+  document.body.classList.add('classic');
+  const T = THEMES[S.theme] || THEMES[S.ui === 'classic' || !S.onboarded ? 'wood' : 'ocean'];
+  const st = document.body.style;
+  st.setProperty('--a1', T.a1); st.setProperty('--a2', T.a2); st.setProperty('--b1', T.b1); st.setProperty('--b2', T.b2);
+  st.setProperty('--b3', T.b3); st.setProperty('--base', T.base); st.setProperty('--hl', T.hl);
+  document.querySelector('meta[name=theme-color]').content = T.base;
+}
 function hud() {
   const left = Math.max(0, S.potionUntil - Date.now());
   return `<div class="hud"><div class="hud-top">
@@ -342,6 +396,7 @@ function hud() {
       <div class="stat">🏆 ${S.trophies}</div>
       <div class="grow"></div>
       ${left ? `<div class="potion" id="ptimer">🧪 ×3 ${fmt(left)}</div>` : ''}
+      <button class="btn small white" data-act="music" style="padding:4px 8px;font-size:18px">${S.music ? '🎵' : '🔇'}</button>
     </div>
     <div class="xpbar"><span class="lvl">Ур. ${S.xpLevel}</span><div class="bar"><i style="width:${S.xpBar / XP_PER_LEVEL * 100}%"></i></div><small class="muted">${S.xpBar}/${XP_PER_LEVEL}</small></div></div>`;
 }
@@ -353,21 +408,24 @@ setInterval(() => {
 }, 1000);
 
 function renderTab() {
-  acts = { tab: d => { S.tab = d.t; save(); render(); window.scrollTo(0, 0); } };
+  acts = { tab: d => { S.tab = d.t; save(); render(); window.scrollTo(0, 0); },
+    music: () => { S.music = !S.music; save(); S.music ? startMusic() : stopMusic(); toast(S.music ? '🎵 Музыка включена' : '🔇 Музыка выключена'); render(); } };
   const body = ({ path: tabPath, play: tabPlay, puzzles: tabPuzzles, wardrobe: tabWardrobe, me: tabMe })[S.tab]();
   app.innerHTML = `<div class="wrap">${hud()}${body}</div>
-    <nav class="tabs"><div class="in">${TABS.map(([id, ic, nm]) => `<button class="${S.tab === id ? 'on' : ''}" data-act="tab" data-t="${id}"><span>${classic() ? icon(id) : ic}</span>${nm}</button>`).join('')}</div></nav>`;
+    <nav class="tabs"><div class="in">${TABS.map(([id, ic, nm]) => `<button class="${S.tab === id ? 'on' : ''}" data-act="tab" data-t="${id}"><span>${icon(id)}</span>${nm}</button>`).join('')}</div></nav>`;
 }
 
 // ---------- Путь ----------
-const paths = () => PATH.filter(u => !(S.animalsOnly && u.dragons));
-const allNodes = () => paths().flatMap(u => u.nodes);
+const paths = () => PATH.filter(u => !(S.animalsOnly && u.dragons) && !(u.adult && S.ui !== 'classic'));
+const allNodes = () => paths().filter(u => !u.free).flatMap(u => u.nodes);
+const unitNodes = () => paths().flatMap(u => u.nodes);
 function currentIndex() { const ns = allNodes(); const i = ns.findIndex(n => !S.done[n.id]); return i === -1 ? ns.length : i; }
 function nodeIcon(n) {
-  if (n.type === 'stars') return `<img class="px" src="${pieceSrc(STAR_LESSONS[n.lesson].piece, 'w', 'blocky')}">`;
+  if (n.type === 'stars') return S.ui === 'classic' ? `<img src="${pieceSrc(STAR_LESSONS[n.lesson].piece, 'w', 'wood')}">` : `<img class="px" src="${pieceSrc(STAR_LESSONS[n.lesson].piece, 'w', 'blocky')}">`;
   if (n.type === 'bot') return `<img class="px" src="${ART.picURL(botView(BOTS.find(b => b.id === n.bot)).face)}">`;
   if (n.type === 'online') return '🌐';
-  return '🎯';
+  const u = PATH.find(x => x.nodes.includes(n));
+  return u && u.icon ? u.icon : '🎯';
 }
 function nodeTitle(n) {
   if (n.type === 'stars') return STAR_LESSONS[n.lesson].title;
@@ -378,25 +436,32 @@ function tabPath() {
   const cur = currentIndex(); let k = 0;
   const offs = [0, 44, 66, 44, 0, -44, -66, -44];
   acts.node = d => {
-    const n = allNodes().find(x => x.id === d.id);
+    const n = unitNodes().find(x => x.id === d.id);
     if (n.type === 'stars') startStars(n.lesson, n.id);
     else if (n.type === 'puzzles') startPuzzles(n.set, n.id, n.title);
     else if (n.type === 'bot') openBot(n.bot, n.id);
-    else { onl.nodeId = n.id; go('online'); }
+    else sheet(`<div class="big-emoji">🌐</div><h2>${esc(n.title)}</h2><p class="center">Сыграй партию с другом по сети. Нет друга рядом? Этот этап можно пропустить.</p>
+      <button class="btn" id="play">Играть с другом</button><button class="btn white mt" id="skip">У меня нет друга — пропустить</button>`, (el, close) => {
+        el.querySelector('#play').onclick = () => { close(); onl.nodeId = n.id; go('online'); };
+        el.querySelector('#skip').onclick = () => { close(); S.done[n.id] = 1; save(); render(); toast('Этап пропущен. Вперёд! 🚀'); };
+      });
   };
   acts.locked = () => toast('Сначала пройди предыдущие задания 🔒');
   const toggle = `<div class="seg"><button class="${S.pathMode !== 'adv' ? 'on' : ''}" data-act="mode" data-m="lessons">📚 Уроки</button><button class="${S.pathMode === 'adv' ? 'on' : ''}" data-act="mode" data-m="adv">🗺️ Приключения</button></div>`;
   acts.mode = d => { S.pathMode = d.m; save(); render(); };
   if (S.pathMode === 'adv') return toggle + eventsHTML() + tabAdventure();
-  return toggle + eventsHTML() + streakCard() + paths().map(u => `
-    <div class="unit" style="background:${u.color}"><small>${u.title}</small><div>${esc(u.name)}</div></div>
+  return toggle + eventsHTML() + streakCard() + paths().map(u => {
+    const ucur = u.free ? (() => { const x = u.nodes.findIndex(n => !S.done[n.id]); return x === -1 ? u.nodes.length : x; })() : null;
+    return `
+    <div class="unit" style="background:${u.color}"><small>${u.title}${u.free ? ' · открыт всегда' : ''}</small><div>${esc(u.name)}</div></div>
     <div class="path">${u.nodes.map((n, j) => {
-      const i = k++; const done = S.done[n.id], isCur = i === cur, locked = i > cur;
+      const i = u.free ? j : k++; const c0 = u.free ? ucur : cur;
+      const done = S.done[n.id], isCur = i === c0, locked = i > c0;
       return `<div style="transform:translateX(${offs[j % 8]}px);display:flex;flex-direction:column;align-items:center;gap:14px">
         <button class="node ${done ? 'done' : ''} ${isCur ? 'cur' : ''} ${locked ? 'locked' : ''}" style="background:${u.color}" data-act="${locked ? 'locked' : 'node'}" data-id="${n.id}">
           ${isCur ? '<span class="start">НАЧАТЬ</span>' : ''}${nodeIcon(n)}</button>
         <div class="node-label">${esc(nodeTitle(n))}</div></div>`;
-    }).join('')}</div>`).join('') + (cur >= allNodes().length ? `<div class="card center"><div class="big-emoji">🏆</div><h2>Ты прошла весь путь!</h2><p class="muted">Играй с ботами и друзьями, собирай пазлы и строй свой мир.</p></div>` : '');
+    }).join('')}</div>`; }).join('') + (cur >= allNodes().length ? `<div class="card center"><div class="big-emoji">🏆</div><h2>Ты прошла весь путь!</h2><p class="muted">Играй с ботами и друзьями, собирай пазлы и строй свой мир.</p></div>` : '');
 }
 
 function streakCard() {
@@ -549,20 +614,27 @@ function tabWardrobe() {
 // ---------- Я ----------
 function tabMe() {
   acts.set = d => { S[d.k] = d.v; save(); render(); };
+  acts.logout = () => { save(); go('profiles'); };
+  acts.theme = d => { S.theme = d.v; save(); render(); };
+  acts.music = () => { S.music = !S.music; save(); S.music ? startMusic() : stopMusic(); render(); };
   acts.ui = d => {
     if (d.v === S.ui) return;
     if (d.v === 'classic') { S.kidsLook = { board: S.board, pieceSet: S.pieceSet }; S.board = 'walnut'; S.pieceSet = 'wood'; }
     else if (S.kidsLook) { S.board = S.kidsLook.board; S.pieceSet = S.kidsLook.pieceSet; }
-    S.ui = d.v; save(); render(); toast(d.v === 'classic' ? '♞ Классический стиль: дерево и стекло' : '🧸 Детский стиль');
+    S.ui = d.v; save(); render(); toast(d.v === 'classic' ? '🧑 Взрослый режим: классика и дерево' : '🧒 Детский режим');
   };
   acts.animals = () => { S.animalsOnly = !S.animalsOnly; if (S.animalsOnly && S.pieceSet === 'blocky') S.pieceSet = 'cats'; save(); render(); toast(S.animalsOnly ? '🐼 Только животные' : '🧟 Блочные существа'); };
   acts.rename = () => { const n = prompt('Твоё имя', S.name); if (n && n.trim()) { S.name = n.trim().slice(0, 20); save(); render(); } };
   acts.world = () => S.hasWorld ? go('world') : toast('Площадка выпадает в подарке за новый уровень ⭐');
+  acts.reset0 = null;
   acts.reset = () => sheet(`<div class="big-emoji">⚠️</div><h2>Начать заново?</h2><p class="center muted">Пропадут все алмазы, пазлы, костюмы и мир.</p>
     <div class="row"><button class="btn white" id="no">Нет</button><button class="btn red" id="yes">Да, заново</button></div>`,
-    (el, close) => { el.querySelector('#no').onclick = () => close(); el.querySelector('#yes').onclick = () => { const t = S.token; S = DEF(); S.token = t; save(); onb = { step: 0, level: 1 }; close(); render(); }; });
+    (el, close) => { el.querySelector('#no').onclick = () => close(); el.querySelector('#yes').onclick = () => { const t = S.token; S = DEF(); S.token = t; save(); onb = { step: 'who', level: 1, adult: false }; close(); render(); }; });
   const pc = Object.values(S.pieces).reduce((a, b) => a + b.length, 0);
   return `<div class="center">${myAvHTML(150)}<div class="muted" style="font-weight:900">🎖️ ${esc(rankName())}</div><h2 style="margin:4px 0">${esc(S.name)} <button class="btn small white" data-act="rename" style="display:inline-flex;vertical-align:middle">✏️</button></h2></div>
+    <div class="card mt" style="display:flex;align-items:center;gap:10px"><div style="font-size:30px">👤</div>
+      <div style="flex:1"><b>Игрок: ${esc(S.name)}</b><div class="muted" style="font-size:13px">Игроков на этом устройстве: ${PROF.list.filter(p => p.name).length}</div></div>
+      <button class="btn small white" data-act="logout">Выйти</button></div>
     <div class="stats mt">
       <div class="stat-c"><span>⭐</span><div><b>${S.xpLevel}</b><small>уровень</small></div></div>
       <div class="stat-c"><span>🔥</span><div><b>${S.streak.count}</b><small>дней подряд</small></div></div>
@@ -577,11 +649,16 @@ function tabMe() {
     <div class="card mt switch"><div><b>🎂 Мой день рождения</b><div class="muted" style="font-size:13px">В этот день игра подарит 💎 ${ADV.BIRTHDAY_GIFT} и колпак</div></div>
       <div style="display:flex;gap:4px"><select id="bdD" class="inp" style="padding:8px;width:64px">${['', ...Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'))].map(v => `<option ${S.birthday.slice(3) === v ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <select id="bdM" class="inp" style="padding:8px;width:92px">${['', 'янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'].map((m, i) => `<option value="${i ? String(i).padStart(2, '0') : ''}" ${S.birthday.slice(0, 2) === String(i).padStart(2, '0') ? 'selected' : ''}>${m}</option>`).join('')}</select></div></div>
-    <div class="label">Стиль игры</div>
-    <div class="seg"><button class="${!classic() ? 'on' : ''}" data-act="ui" data-v="kids">🧸 Детский</button><button class="${classic() ? 'on' : ''}" data-act="ui" data-v="classic">♞ Классика · дерево</button></div>
+    <div class="card switch"><div><b>🎵 Спокойная музыка</b><div class="muted" style="font-size:13px">Громкость</div></div>
+      <input type="range" id="mvol" min="0" max="100" value="${Math.round(S.musicVol * 100)}" style="width:120px"><button class="tog ${S.music ? 'on' : ''}" data-act="music"></button></div>
+    <div class="label">Цвет приложения</div>
+    <div class="opts">${Object.entries(THEMES).map(([id, t]) => `<div class="opt ${(S.theme || (S.ui === 'classic' ? 'wood' : 'ocean')) === id ? 'on' : ''}" data-act="theme" data-v="${id}">
+      <div style="height:34px;border-radius:12px;margin-bottom:6px;background:radial-gradient(circle at 30% 30%,${t.b1},transparent 70%),radial-gradient(circle at 80% 70%,${t.b2},transparent 70%),${t.base};box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)"></div>${t.name}</div>`).join('')}</div>
+    <div class="label">Режим</div>
+    <div class="seg"><button class="${S.ui !== 'classic' ? 'on' : ''}" data-act="ui" data-v="kids">🧒 Детский</button><button class="${S.ui === 'classic' ? 'on' : ''}" data-act="ui" data-v="classic">🧑 Взрослый</button></div>
     <div class="label">Фигуры</div>
     <div class="opts">${Object.entries(ART.PIECE_SETS).map(([id, ps]) => `<div class="opt ${S.pieceSet === id ? 'on' : ''}" data-act="set" data-k="pieceSet" data-v="${id}">
-      <div class="pv">${['k', 'q', 'n', 'p'].map(t => id === 'classic' ? `<span class="glyph w" style="font-size:28px">${GLYPH[t]}&#xFE0E;</span>` : `<img src="${pieceSrc(t, 'w', id)}">`).join('')}</div>${esc(ps.name)}</div>`).join('')}</div>
+      <div class="pv">${['k', 'q', 'n', 'p'].map(t => id === 'classic' ? `<span class="glyph w" style="font-size:24px">${GLYPH[t]}&#xFE0E;</span>` : `<img class="${ps.svg ? '' : 'px'}" src="${pieceSrc(t, 'w', id)}">`).join('')}</div>${esc(ps.name)}</div>`).join('')}</div>
     <div class="label">Доска</div>
     <div class="opts">${Object.entries(ART.BOARDS).filter(([, b]) => !b.world || S.portals.includes(b.world)).map(([id, b]) => `<div class="opt ${S.board === id ? 'on' : ''}" data-act="set" data-k="board" data-v="${id}">
       <div class="bp">${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<i style="background-image:url(${tileFor(id, ((i % 4) + Math.floor(i / 4)) % 2 === 0, i)})"></i>`).join('')}</div>${esc(b.name)}</div>`).join('')}</div>
@@ -592,6 +669,11 @@ function tabMe() {
     <p class="center muted" style="font-size:12px">${/iPhone|iPad/.test(navigator.userAgent) ? 'Установить как приложение: «Поделиться» → «На экран Домой»' : 'Установить как приложение: меню браузера → «Установить»'}</p>`;
 }
 acts.lvl = null;
+document.addEventListener('input', e => { if (e.target.id === 'mvol') { S.musicVol = e.target.value / 100; setMusicVolume(S.musicVol); save(); } });
+// Музыка начинает играть после первого нажатия (так требуют браузеры)
+setMusicVolume(S.musicVol);
+document.addEventListener('pointerdown', () => { if (S.music && !isPlaying()) startMusic(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopMusic(); else if (S.music && S.onboarded) startMusic(); });
 document.addEventListener('change', e => {
   if (e.target.id === 'bdD' || e.target.id === 'bdM') {
     const d = $('#bdD').value, m = $('#bdM').value;
@@ -611,6 +693,13 @@ function tileFor(boardId, light, i) {
   const B = ART.BOARDS[boardId];
   if (B.wood) return ART.woodTileURL(light ? B.light : B.dark, i % 8);
   return ART.tileURL(light ? B.light : B.dark, B.noise, B.planks, i % 5);
+}
+// Быстрая кнопка ♞: детские фигурки ⇄ классические деревянные
+function pieceToggleBtn() { return `<button class="btn small white" data-act="ptoggle" title="Фигуры" style="padding:6px 10px">${S.pieceSet === 'wood' ? '🧸' : '♞'}</button>`; }
+function pieceToggle(rerender) {
+  if (S.pieceSet === 'wood') { S.pieceSet = S.prevPieceSet && S.prevPieceSet !== 'wood' ? S.prevPieceSet : 'blocky'; toast('🧸 Детские фигурки'); }
+  else { S.prevPieceSet = S.pieceSet; S.pieceSet = 'wood'; toast('♞ Классические фигуры'); }
+  save(); rerender();
 }
 function pieceHTML(p) {
   if (S.pieceSet === 'classic') return `<span class="glyph ${p.color}">${GLYPH[p.type]}&#xFE0E;</span>`;
@@ -673,7 +762,7 @@ function renderStars() {
   const exN = L.les.ex.length;
   const prog = (L.ex + (L.total - L.stars.size) / L.total) / exN * 100;
   app.innerHTML = `<div class="wrap full">
-    <div class="lesson-top"><button class="x" data-act="quit">✕</button><div class="bar green"><i style="width:${prog}%"></i></div></div>
+    <div class="lesson-top"><button class="x" data-act="quit">✕</button><div class="bar green"><i style="width:${prog}%"></i></div>${pieceToggleBtn()}</div>
     <p class="task">Собери все звёздочки ⭐</p>
     <div class="tip"><img class="px" src="${myAvatar()}"><div><b>${esc(L.les.title)}.</b> ${esc(L.les.tip)}</div></div>
     ${boardHTML({ get: sq => sq === L.pos ? { type: L.type, color: 'w' } : null, sel: L.pos, targets: L.ok ? null : starTargets(L.type, L.pos), stars: L.stars })}
@@ -681,6 +770,7 @@ function renderStars() {
     <div class="feedback ok ${L.ok ? 'show' : ''}"><div class="in"><b>Отлично! ⭐</b><button class="btn" data-act="next">${L.ex + 1 < exN ? 'Дальше' : 'Готово'}</button></div></div>`;
   acts = {
     quit: () => go('tab'),
+    ptoggle: () => pieceToggle(renderStars),
     sq: d => {
       if (L.ok || !starTargets(L.type, L.pos).has(d.sq)) return;
       L.pos = d.sq; L.moves++; vib(); if (L.type === 'n') S.stats.knight++;
@@ -716,7 +806,7 @@ function renderPuzzle() {
   const targets = L.sel ? new Set(c.moves({ square: L.sel, verbose: true }).map(m => m.to)) : null;
   const goalText = L.P.goal === 'mate' ? 'Поставь мат в 1 ход' : 'Забери фигуру';
   app.innerHTML = `<div class="wrap full">
-    <div class="lesson-top"><button class="x" data-act="quit">✕</button><div class="bar green"><i style="width:${(L.i + (L.state === 'ok' ? 1 : 0)) / n * 100}%"></i></div></div>
+    <div class="lesson-top"><button class="x" data-act="quit">✕</button><div class="bar green"><i style="width:${(L.i + (L.state === 'ok' ? 1 : 0)) / n * 100}%"></i></div>${pieceToggleBtn()}</div>
     <p class="task">${goalText} ${L.color === 'w' ? '(ты белые)' : '(ты чёрные)'}</p>
     <div class="tip"><img class="px" src="${myAvatar()}"><div>${esc(L.P.text)}</div></div>
     ${boardHTML({ get: sq => c.get(sq) || null, flipped: L.color === 'b', sel: L.sel, targets, last: L.last, check: kingSq(c), hint: L.hint })}
@@ -726,6 +816,7 @@ function renderPuzzle() {
         : `<b>Не то… Попробуй ещё! 🙂</b>`}</div></div>`;
   acts = {
     quit: () => go('tab'),
+    ptoggle: () => pieceToggle(renderPuzzle),
     hint: () => { const s = puzzleSolutions()[0]; if (s) { L.hint = [s.from]; L.usedHint = true; renderPuzzle(); } },
     sq: d => {
       if (L.state !== 'play') return;
@@ -820,7 +911,7 @@ function say(which, text, kind = 'text') { bubble($(which === 'top' ? '#rowTop' 
 function renderBotGame(full) {
   if (full || !$('#gboard')) {
     app.innerHTML = `<div class="wrap full">
-      <div class="lesson-top"><button class="x" data-act="quit">✕</button><b style="flex:1">Битва: ${esc(G.bot.name)}</b><span class="stars">${'★'.repeat(G.bot.level)}</span></div>
+      <div class="lesson-top"><button class="x" data-act="quit">✕</button><b style="flex:1">Битва: ${esc(G.bot.name)}</b><span class="stars">${'★'.repeat(G.bot.level)}</span><span id="ptg"></span></div>
       <div class="player" id="rowTop"><div class="rc"></div></div>
       <div id="gboard"></div>
       <div class="player" id="rowBot"><div class="rc"></div></div>
@@ -840,9 +931,11 @@ function renderBotGame(full) {
   $('#rowBot .rc').outerHTML = `<div class="rc" style="display:contents">${myAvHTML(52)}<div class="nm">${esc(S.name)}<small>${esc(rankName())}</small></div><div class="caps">${capturedHTML(c, opp)}</div></div>`;
   const targets = G.sel ? new Set(c.moves({ square: G.sel, verbose: true }).map(m => m.to)) : null;
   $('#gboard').innerHTML = boardHTML({ get: sq => c.get(sq) || null, flipped: G.color === 'b', sel: G.sel, targets, last: G.last, check: kingSq(c), hint: G.hint });
+  $('#ptg').innerHTML = pieceToggleBtn();
   $('#gstatus').textContent = G.over ? 'Партия окончена' : myTurn ? (c.inCheck() ? 'Шах! Твой ход' : 'Твой ход') : 'Ход соперника';
   acts = {
     quit: () => { if (G.over || !c.history().length) return go('tab'); confirmLeave(); },
+    ptoggle: () => pieceToggle(() => renderBotGame()),
     sq: d => {
       if (!myTurn || G.thinking) return;
       if (G.sel && targets && targets.has(d.sq)) {
@@ -1023,7 +1116,7 @@ function renderOnline(full) {
   }
   if (full || !$('#oboard')) {
     app.innerHTML = `<div class="wrap full">
-      <div class="lesson-top"><button class="x" data-act="back">✕</button><b style="flex:1">Код: <span style="letter-spacing:3px;color:var(--blue)">${s.code}</span></b><button class="btn small blue" data-act="invite">Пригласить</button></div>
+      <div class="lesson-top"><button class="x" data-act="back">✕</button><b style="flex:1">Код: <span style="letter-spacing:3px;color:var(--blue)">${s.code}</span></b><span id="ptg"></span><button class="btn small blue" data-act="invite">Пригласить</button></div>
       <div class="player" id="rowTop"><div class="rc"></div></div>
       <div id="oboard"></div>
       <div class="player" id="rowBot"><div class="rc"></div></div>
@@ -1050,6 +1143,7 @@ function renderOnline(full) {
   const waiting = !s.players.w || !s.players.b;
   const myTurn = onl.seat && !s.result && !waiting && s.turn === onl.seat;
   const targets = onl.sel ? new Set(c.moves({ square: onl.sel, verbose: true }).map(m => m.to)) : null;
+  if ($('#ptg')) $('#ptg').innerHTML = pieceToggleBtn();
   $('#oboard').innerHTML = boardHTML({ get: sq => c.get(sq) || null, flipped: onl.flipped, sel: onl.sel, targets, last: s.lastMove, check: kingSq(c) });
   $('#ostatus').textContent = waiting ? 'Ждём второго игрока' : s.result ? resultText(s.result) : !onl.seat ? 'Ты смотришь партию' : myTurn ? (s.inCheck ? 'Шах! Твой ход' : 'Твой ход') : 'Ход соперника';
   $('#owait').innerHTML = waiting ? `<div class="card center"><div class="label" style="margin-top:0">Отправь этот код другу</div><div class="code-big">${s.code}</div><button class="btn blue" data-act="invite">Отправить приглашение</button></div>`
@@ -1061,6 +1155,7 @@ function renderOnline(full) {
   }
   acts = {
     back: () => go('tab'),
+    ptoggle: () => pieceToggle(() => renderOnline()),
     invite: async () => {
       const url = `${location.origin}/?code=${s.code}`, text = `Сыграем в Блок-Шахматы? Код: ${s.code}`;
       if (navigator.share) { try { await navigator.share({ title: 'Блок-Шахматы', text, url }); return; } catch {} }
@@ -1669,6 +1764,42 @@ function renderSecrets() {
           <button class="btn blue" id="ok">Исследовать острова</button>`, (el, close, bg) => { bg.dataset.lock = '1'; el.querySelector('#ok').onclick = () => close(); });
       }
       S.advWorld = 'sky'; S.pathMode = 'adv'; S.tab = 'path'; save(); go('tab');
+    },
+  };
+}
+
+
+// ================= Выбор игрока / выход / новый игрок =================
+function loadProfile(id) { try { return JSON.parse(localStorage.getItem('blockchess_v1:' + id) || 'null'); } catch { return null; } }
+function switchTo(id) { save(); PROF.active = id; saveProf(); location.href = location.pathname; }
+function renderProfiles() {
+  const players = PROF.list.map(p => ({ ...p, st: loadProfile(p.id) })).filter(p => p.st && p.st.onboarded);
+  app.innerHTML = `<div class="wrap full">
+    <div class="lesson-top">${S.onboarded ? '<button class="x" data-act="back">✕</button>' : ''}<b style="flex:1;font-size:22px">Кто играет?</b></div>
+    <div class="bots">${players.map(p => `
+      <div class="bot" data-act="pick" data-id="${p.id}" style="${p.id === PROF.active ? 'border-color:var(--gold)' : ''}">
+        ${avHTML({ costume: p.st.costume, acc: p.st.acc, tool: p.st.tool, shirt: p.st.shirt, pet: p.st.pet }, 60)}
+        <div class="info"><b>${esc(p.st.name || 'Игрок')}</b>${p.id === PROF.active ? ' <small class="muted">· сейчас</small>' : ''}
+          <div class="muted" style="font-size:13px">⭐ Ур. ${p.st.xpLevel || 1} · 💎 ${p.st.diamonds || 0} · 🏆 ${p.st.trophies || 0}</div></div>
+        <button class="btn small white" data-act="del" data-id="${p.id}" style="color:var(--muted)" title="Удалить">✕</button></div>`).join('')}</div>
+    <button class="btn mt2" data-act="new">＋ Новый игрок</button>
+    <p class="center muted mt">У каждого игрока свой персонаж, алмазы, пазлы и друзья. Прогресс хранится на этом устройстве.</p></div>`;
+  acts = {
+    back: () => go('tab'),
+    pick: (d, el, e) => { if (e.target.closest('[data-act=del]')) return; if (d.id === PROF.active) return go('tab'); switchTo(d.id); },
+    new: () => { const id = 'p' + Date.now().toString(36); PROF.list.push({ id, name: '' }); switchTo(id); },
+    del: d => {
+      const p = players.find(x => x.id === d.id);
+      sheet(`<div class="big-emoji">🗑️</div><h2>Удалить игрока «${esc(p.st.name)}»?</h2><p class="center muted">Пропадут его алмазы, пазлы, персонажи и мир. Вернуть нельзя.</p>
+        <div class="row"><button class="btn white" id="n">Нет</button><button class="btn red" id="y">Удалить</button></div>`, (el, close) => {
+          el.querySelector('#n').onclick = () => close();
+          el.querySelector('#y').onclick = () => {
+            close(); try { localStorage.removeItem('blockchess_v1:' + d.id); } catch {}
+            PROF.list = PROF.list.filter(x => x.id !== d.id);
+            if (d.id === PROF.active) { if (!PROF.list.length) PROF.list.push({ id: 'p' + Date.now().toString(36), name: '' }); PROF.active = PROF.list[0].id; saveProf(); location.href = location.pathname; return; }
+            saveProf(); renderProfiles();
+          };
+        });
     },
   };
 }
