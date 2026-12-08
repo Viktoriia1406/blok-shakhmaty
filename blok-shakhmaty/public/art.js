@@ -626,3 +626,133 @@ export function blockURL(id) {
   }
   const url = cv.toDataURL(); cache.set(key, url); return url;
 }
+
+// ---------- Классический стиль: деревянные фигуры (SVG) и доска ----------
+const WOOD = {
+  w: { a:'#f8e7c2', b:'#d9b27a', c:'#b98a4e', line:'#7a5226', grain:'rgba(150,100,45,.35)' },
+  b: { a:'#7a4a28', b:'#4a2a14', c:'#2b170a', line:'#150a03', grain:'rgba(0,0,0,.35)' },
+};
+const SHAPES_SVG = {
+  p: 'M50 14a12 12 0 1 1 0 24a12 12 0 1 1 0-24zM38 40h24l-3 6H41zM42 46h16c0 14 4 22 10 30H32c6-8 10-16 10-30zM26 78h48c3 0 5 3 5 6v4H21v-4c0-3 2-6 5-6z',
+  r: 'M28 14h9v7h6v-7h14v7h6v-7h9v16l-6 5H34l-6-5zM36 37h28c0 15 2 27 6 39H30c4-12 6-24 6-39zM26 78h48c3 0 5 3 5 6v4H21v-4c0-3 2-6 5-6z',
+  n: 'M30 76c2-14 10-20 18-26c-6 0-12 2-16 6c-4-2-6-6-4-10l14-22c2-5 7-9 12-10l2-6l6 8c10 6 16 18 16 34c0 10-2 18-6 26zM46 28a3 3 0 1 1 0 6a3 3 0 1 1 0-6zM26 78h48c3 0 5 3 5 6v4H21v-4c0-3 2-6 5-6z',
+  b: 'M50 6a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM50 16c10 6 15 14 15 22c0 6-4 10-8 12H43c-4-2-8-6-8-12c0-8 5-16 15-22zM52 24l-6 10M40 52h20l-2 5H42zM43 57h14c0 9 3 15 9 21H34c6-6 9-12 9-21zM26 78h48c3 0 5 3 5 6v4H21v-4c0-3 2-6 5-6z',
+  q: 'M50 4a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM24 14a4 4 0 1 1 0 8a4 4 0 1 1 0-8zM76 14a4 4 0 1 1 0 8a4 4 0 1 1 0-8zM36 10a4 4 0 1 1 0 8a4 4 0 1 1 0-8zM64 10a4 4 0 1 1 0 8a4 4 0 1 1 0-8zM24 22l8 24h36l8-24l-11 14l-3-18l-12 16l-12-16l-3 18zM33 48h34l-3 6H36zM38 54h24c0 10 3 17 8 24H30c5-7 8-14 8-24zM26 78h48c3 0 5 3 5 6v4H21v-4c0-3 2-6 5-6z',
+  k: 'M46 2h8v8h8v8h-8v8h-8v-8h-8v-8h8zM30 28c6-4 14-4 20 2c6-6 14-6 20-2c6 6 4 14-4 20H34c-8-6-10-14-4-20zM33 50h34l-3 6H36zM38 56h24c0 9 3 16 8 22H30c5-6 8-13 8-22zM26 78h48c3 0 5 3 5 6v4H21v-4c0-3 2-6 5-6z',
+};
+function woodPieceSVG(type, color) {
+  const W = WOOD[color], id = 'g' + type + color;
+  const grain = [22, 34, 47, 60, 73].map((y, i) => `<path d="M18 ${y} q 16 ${i % 2 ? 3 : -3} 32 0 t 32 0" stroke="${W.grain}" stroke-width="1.2" fill="none"/>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${W.a}"/><stop offset=".55" stop-color="${W.b}"/><stop offset="1" stop-color="${W.c}"/></linearGradient>
+    <clipPath id="c${id}"><path d="${SHAPES_SVG[type]}"/></clipPath>
+    <filter id="s${id}" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="2.5" stdDeviation="2" flood-color="#000" flood-opacity=".45"/></filter></defs>
+    <g filter="url(#s${id})"><path d="${SHAPES_SVG[type]}" fill="url(#${id})" stroke="${W.line}" stroke-width="2" stroke-linejoin="round"/>
+    <g clip-path="url(#c${id})">${grain}<ellipse cx="38" cy="30" rx="10" ry="22" fill="#fff" opacity=".18"/></g></g></svg>`;
+}
+PIECE_SETS.wood = { name:'Дерево (классика)', sprites:null, svg:true, desc:'Классические деревянные фигуры' };
+{ const cl = PIECE_SETS.classic; delete PIECE_SETS.classic; PIECE_SETS.classic = cl; }
+export function woodPieceURL(type, color) {
+  const key = 'wood:' + type + color;
+  if (!cache.has(key)) cache.set(key, 'data:image/svg+xml;base64,' + btoa(woodPieceSVG(type, color)));
+  return cache.get(key);
+}
+// Текстура дерева для доски (большая, гладкая)
+BOARDS.walnut = { name:'Дерево: орех и клён', light:'#e8c99a', dark:'#7b4a2a', wood:true };
+{ const cl = BOARDS.classic; delete BOARDS.classic; BOARDS.classic = cl; }
+export function woodTileURL(color, seed) {
+  const key = `wtile:${color}:${seed}`;
+  if (cache.has(key)) return cache.get(key);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 96;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = color; ctx.fillRect(0, 0, 96, 96);
+  let s = (seed + 1) * 7919;
+  const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  const vertical = seed % 2 === 0;
+  for (let i = 0; i < 26; i++) {
+    const pos = rnd() * 96, amp = 1 + rnd() * 3, freq = 0.03 + rnd() * 0.05, ph = rnd() * 6;
+    ctx.strokeStyle = rnd() < .5 ? 'rgba(60,30,10,' + (0.06 + rnd() * 0.12) + ')' : 'rgba(255,240,210,' + (0.05 + rnd() * 0.08) + ')';
+    ctx.lineWidth = 0.6 + rnd() * 1.6;
+    ctx.beginPath();
+    for (let t = 0; t <= 96; t += 3) { const o = pos + Math.sin(t * freq + ph) * amp; vertical ? ctx.lineTo(o, t) : ctx.lineTo(t, o); }
+    ctx.stroke();
+  }
+  const g = ctx.createLinearGradient(0, 0, 96, 96); g.addColorStop(0, 'rgba(255,255,255,.10)'); g.addColorStop(1, 'rgba(0,0,0,.12)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 96, 96);
+  const url = cv.toDataURL(); cache.set(key, url); return url;
+}
+
+// ---------- Наборы с персонажами: «Королевство фэнтези» и «Космос» (SVG) ----------
+const BASE_SVG = '<ellipse cx="50" cy="89" rx="27" ry="6" fill="{D}"/><path d="M25 84h50l3 5H22z" fill="url(#F)" stroke="{S}" stroke-width="1.5"/>';
+const CHAR_SVG = {
+  fantasy: {
+    p: BASE_SVG + `<path d="M40 50h20l6 34H34z" fill="url(#F)" stroke="{S}" stroke-width="2"/>
+       <circle cx="50" cy="38" r="10" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M39 37a11 11 0 0 1 22 0z" fill="{A}" stroke="{S}" stroke-width="1.5"/><rect x="48.5" y="36" width="3" height="9" fill="{A}"/>
+       <line x1="70" y1="16" x2="70" y2="84" stroke="{D}" stroke-width="3"/><path d="M70 8l5 10h-10z" fill="{A}" stroke="{S}" stroke-width="1"/>
+       <circle cx="34" cy="62" r="11" fill="{A}" stroke="{S}" stroke-width="2"/><path d="M34 55v14M27 62h14" stroke="url(#F)" stroke-width="3"/>`,
+    n: BASE_SVG + `<path d="M30 84c0-16 6-24 16-30c-8 2-14 0-17-4l12-20c3-8 10-14 18-15l4-8l5 9c9 6 14 18 14 34c0 13-3 24-7 34z" fill="url(#F)" stroke="{S}" stroke-width="2" stroke-linejoin="round"/>
+       <path d="M53 22l8-2l10 8l-4 16l-14 4z" fill="{A}" stroke="{S}" stroke-width="1.5" opacity=".9"/><circle cx="48" cy="31" r="2.6" fill="{D}"/>
+       <path d="M62 7c8-4 16 0 18 8c-6-3-12-2-16 2z" fill="{R}" stroke="{S}" stroke-width="1"/><path d="M64 12c9-2 15 4 15 11c-5-4-10-5-14-3z" fill="{R}" stroke="{S}" stroke-width="1"/>
+       <path d="M36 44l10 4" stroke="{A}" stroke-width="3" stroke-linecap="round"/>`,
+    b: BASE_SVG + `<path d="M36 84l6-34h16l6 34z" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M42 50h16l-2 8H44z" fill="{A}"/>
+       <circle cx="50" cy="40" r="8" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M43 42l7 14l7-14z" fill="{L}" stroke="{S}" stroke-width="1.2"/>
+       <path d="M50 6l13 26H37z" fill="{A}" stroke="{S}" stroke-width="2" stroke-linejoin="round"/><ellipse cx="50" cy="32" rx="17" ry="3.5" fill="{A}" stroke="{S}" stroke-width="1.5"/>
+       <circle cx="52" cy="18" r="1.8" fill="{L}"/><line x1="70" y1="20" x2="68" y2="84" stroke="{D}" stroke-width="3"/><circle cx="70" cy="17" r="5.5" fill="{R}" stroke="{S}" stroke-width="1.5"/>`,
+    r: BASE_SVG + `<path d="M32 30h36l-3 54H35z" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M29 18h8v6h6v-6h14v6h6v-6h8v14H29z" fill="url(#F)" stroke="{S}" stroke-width="2"/>
+       <path d="M44 84V66a6 6 0 0 1 12 0v18z" fill="{D}"/><path d="M45 44a5 5 0 0 1 10 0v8H45z" fill="{D}"/><path d="M34 60h32M35 72h30" stroke="{S}" stroke-width="1" opacity=".5"/>
+       <line x1="50" y1="4" x2="50" y2="18" stroke="{D}" stroke-width="2"/><path d="M51 4h14l-4 4l4 4H51z" fill="{R}" stroke="{S}" stroke-width="1"/>`,
+    q: BASE_SVG + `<path d="M28 84c4-14 10-26 14-36h16c4 10 10 22 14 36z" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M40 52h20M36 66h28" stroke="{A}" stroke-width="2.5"/>
+       <path d="M38 34c0-12 24-12 24 0c0 10-4 16-12 18c-8-2-12-8-12-18z" fill="{D}"/><circle cx="50" cy="35" r="8" fill="url(#F)" stroke="{S}" stroke-width="2"/>
+       <path d="M40 24l4-10l6 7l6-7l4 10z" fill="{A}" stroke="{S}" stroke-width="1.5" stroke-linejoin="round"/><circle cx="50" cy="19" r="2" fill="{R}"/>
+       <circle cx="70" cy="56" r="6" fill="{R}" stroke="{S}" stroke-width="1.5"/><path d="M58 52l9 3" stroke="url(#F)" stroke-width="4" stroke-linecap="round"/>`,
+    k: BASE_SVG + `<path d="M24 84c3-16 8-28 14-36h24c6 8 11 20 14 36z" fill="{R}" stroke="{S}" stroke-width="2"/><path d="M40 48h20l3 36H37z" fill="url(#F)" stroke="{S}" stroke-width="2"/>
+       <circle cx="50" cy="36" r="9" fill="url(#F)" stroke="{S}" stroke-width="2"/><path d="M41 38c2 10 16 10 18 0l-3 12h-12z" fill="{L}" stroke="{S}" stroke-width="1.2"/>
+       <path d="M39 27l2-13l5 7l4-9l4 9l5-7l2 13z" fill="{A}" stroke="{S}" stroke-width="1.5" stroke-linejoin="round"/>
+       <line x1="50" y1="54" x2="50" y2="82" stroke="{L}" stroke-width="3"/><path d="M43 56h14" stroke="{A}" stroke-width="3.5" stroke-linecap="round"/><circle cx="50" cy="52" r="2.5" fill="{A}"/>`,
+  },
+  space: {
+    p: BASE_SVG + `<rect x="38" y="52" width="24" height="24" rx="4" fill="url(#F)" stroke="{S}" stroke-width="2"/><rect x="40" y="76" width="7" height="8" fill="{D}"/><rect x="53" y="76" width="7" height="8" fill="{D}"/>
+       <rect x="36" y="28" width="28" height="22" rx="7" fill="url(#F)" stroke="{S}" stroke-width="2"/><rect x="40" y="34" width="20" height="9" rx="4.5" fill="{D}"/><circle cx="45" cy="38.5" r="2.4" fill="{A}"/><circle cx="55" cy="38.5" r="2.4" fill="{A}"/>
+       <line x1="50" y1="28" x2="50" y2="18" stroke="{S}" stroke-width="2"/><circle cx="50" cy="16" r="3.5" fill="{R}"/><circle cx="50" cy="63" r="4" fill="{A}" opacity=".8"/>`,
+    n: BASE_SVG + `<path d="M50 6c12 10 16 26 14 46H36c-2-20 2-36 14-46z" fill="url(#F)" stroke="{S}" stroke-width="2"/><circle cx="50" cy="32" r="7" fill="{D}" stroke="{A}" stroke-width="2"/>
+       <path d="M36 44l-10 18l10-2zM64 44l10 18l-10-2z" fill="{R}" stroke="{S}" stroke-width="1.5"/><rect x="40" y="52" width="20" height="6" fill="{D}"/>
+       <path d="M42 58c2 12 6 18 8 24c2-6 6-12 8-24z" fill="{A}" opacity=".9"/><path d="M46 58c1 8 3 12 4 16c1-4 3-8 4-16z" fill="{L}"/>`,
+    b: BASE_SVG + `<path d="M44 52h12l6 32H38z" fill="url(#F)" stroke="{S}" stroke-width="2"/><ellipse cx="50" cy="32" rx="16" ry="20" fill="url(#F)" stroke="{S}" stroke-width="2"/>
+       <ellipse cx="42" cy="34" rx="6" ry="8" fill="{D}" transform="rotate(-20 42 34)"/><ellipse cx="58" cy="34" rx="6" ry="8" fill="{D}" transform="rotate(20 58 34)"/>
+       <circle cx="43" cy="32" r="2" fill="{A}"/><circle cx="57" cy="32" r="2" fill="{A}"/><path d="M45 46q5 3 10 0" stroke="{S}" stroke-width="1.5" fill="none"/>
+       <line x1="40" y1="14" x2="34" y2="4" stroke="{S}" stroke-width="2"/><line x1="60" y1="14" x2="66" y2="4" stroke="{S}" stroke-width="2"/><circle cx="34" cy="4" r="3" fill="{R}"/><circle cx="66" cy="4" r="3" fill="{R}"/>`,
+    r: BASE_SVG + `<rect x="38" y="22" width="24" height="62" rx="4" fill="url(#F)" stroke="{S}" stroke-width="2"/><ellipse cx="50" cy="40" rx="22" ry="5" fill="none" stroke="{A}" stroke-width="3"/><ellipse cx="50" cy="62" rx="22" ry="5" fill="none" stroke="{A}" stroke-width="3"/>
+       <rect x="44" y="28" width="12" height="6" rx="2" fill="{D}"/><rect x="44" y="70" width="12" height="6" rx="2" fill="{D}"/><path d="M50 22v-8" stroke="{S}" stroke-width="2"/><path d="M42 10a8 6 0 0 0 16 0z" fill="{R}" stroke="{S}" stroke-width="1.5"/>`,
+    q: BASE_SVG + `<path d="M42 62h16l4 22H38z" fill="url(#F)" stroke="{S}" stroke-width="2"/><ellipse cx="50" cy="52" rx="32" ry="11" fill="url(#F)" stroke="{S}" stroke-width="2"/>
+       <path d="M34 48c0-14 32-14 32 0z" fill="{D}" stroke="{S}" stroke-width="1.5" opacity=".9"/><path d="M38 46c2-8 10-10 14-9" stroke="{L}" stroke-width="2" fill="none" opacity=".6"/>
+       <circle cx="30" cy="54" r="2.5" fill="{A}"/><circle cx="42" cy="57" r="2.5" fill="{A}"/><circle cx="58" cy="57" r="2.5" fill="{A}"/><circle cx="70" cy="54" r="2.5" fill="{A}"/>
+       <path d="M44 30l3-8l3 5l3-5l3 8z" fill="{R}" stroke="{S}" stroke-width="1"/>`,
+    k: BASE_SVG + `<path d="M34 50h32l4 34H30z" fill="url(#F)" stroke="{S}" stroke-width="2"/><rect x="40" y="56" width="20" height="14" rx="3" fill="{D}"/><circle cx="45" cy="63" r="2.5" fill="{A}"/><circle cx="52" cy="63" r="2.5" fill="{R}"/><rect x="56" y="60" width="2" height="6" fill="{A}"/>
+       <rect x="33" y="22" width="34" height="26" rx="8" fill="url(#F)" stroke="{S}" stroke-width="2"/><rect x="38" y="29" width="24" height="10" rx="5" fill="{D}"/><rect x="41" y="32" width="18" height="4" rx="2" fill="{A}"/>
+       <path d="M36 22l2-12l6 6l6-9l6 9l6-6l2 12z" fill="{R}" stroke="{S}" stroke-width="1.5" stroke-linejoin="round"/><rect x="24" y="52" width="8" height="22" rx="4" fill="url(#F)" stroke="{S}" stroke-width="1.5"/><rect x="68" y="52" width="8" height="22" rx="4" fill="url(#F)" stroke="{S}" stroke-width="1.5"/>`,
+  },
+};
+const CHAR_MATS = {
+  fantasy: { w:{ a:'#fffaf0', b:'#efe2c4', c:'#cbb38a', S:'#6b5530', A:'#d4a64a', D:'#8a6a3a', L:'#ffffff', R:'#b3263a' },
+             b:{ a:'#8a6a4a', b:'#4a3426', c:'#24170f', S:'#0f0905', A:'#c9973f', D:'#1a110a', L:'#c9b79c', R:'#5e1a8a' } },
+  space:   { w:{ a:'#ffffff', b:'#dfe7ef', c:'#a9b8c8', S:'#3d4b5c', A:'#22d3ee', D:'#334155', L:'#ffffff', R:'#f97316' },
+             b:{ a:'#4c3a7a', b:'#24184a', c:'#0d0a22', S:'#05030f', A:'#f0abfc', D:'#0b0820', L:'#a78bfa', R:'#22d3ee' } },
+};
+function charPieceSVG(set, type, color) {
+  const M = CHAR_MATS[set][color], id = `${set}${type}${color}`;
+  const body = CHAR_SVG[set][type].replace(/url\(#F\)/g, `url(#F${id})`).replace(/\{(\w)\}/g, (_, k) => M[k] || '#000');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs>
+    <linearGradient id="F${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${M.a}"/><stop offset=".5" stop-color="${M.b}"/><stop offset="1" stop-color="${M.c}"/></linearGradient>
+    <filter id="sh${id}" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="2" stdDeviation="1.8" flood-color="#000" flood-opacity=".45"/></filter></defs>
+    <g filter="url(#sh${id})">${body}</g></svg>`;
+}
+PIECE_SETS.fantasy = { name:'Королевство фэнтези', sprites:null, svg:'fantasy', desc:'Солдаты, волшебник, рыцарский конь, король и волшебница' };
+PIECE_SETS.space = { name:'Космос', sprites:null, svg:'space', desc:'Роботы, ракета, пришелец, станция, звездолёт' };
+PIECE_SETS.wood.svg = 'wood';
+{ const cl = PIECE_SETS.classic; delete PIECE_SETS.classic; PIECE_SETS.classic = cl; }
+export function svgPieceURL(set, type, color) {
+  if (set === 'wood') return woodPieceURL(type, color);
+  const key = `svg:${set}:${type}${color}`;
+  if (!cache.has(key)) cache.set(key, 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(charPieceSVG(set, type, color)))));
+  return cache.get(key);
+}
