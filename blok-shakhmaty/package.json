@@ -1,0 +1,20 @@
+{
+  "name": "chess-online",
+  "version": "1.0.0",
+  "description": "Шахматы онлайн — игра по сети по коду",
+  "main": "server.cjs",
+  "scripts": {
+    "start": "node server.cjs"
+  },
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "chess.js": "^1.4.0",
+    "express": "^5.3.0",
+    "socket.io": "^4.8.4"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "type": "module"
+}
