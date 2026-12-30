@@ -24,10 +24,10 @@
 <script>
 (function () {
   var L = null; try { L = localStorage.getItem('blockchess_lang'); } catch (e) {}
-  var ok = { 'ru': 1, 'uk': 1, 'es': 1, 'en-US': 1, 'en-GB': 1, 'fr': 1 };
+  var ok = { 'ru': 1, 'es': 1 };
   if (!ok[L]) {
     var n = (navigator.language || 'ru').toLowerCase();
-    L = n.indexOf('uk') === 0 ? 'uk' : n.indexOf('es') === 0 || n.indexOf('ca') === 0 ? 'es' : n.indexOf('fr') === 0 ? 'fr' : n === 'en-gb' ? 'en-GB' : n.indexOf('en') === 0 ? 'en-US' : 'ru';
+    L = n.indexOf('es') === 0 || n.indexOf('ca') === 0 ? 'es' : 'ru';
   }
   window.__LANG = L; document.documentElement.lang = L;
 })();

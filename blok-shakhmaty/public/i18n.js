@@ -165,4 +165,4 @@ export const LESSON_TEXT = {
     d: R('В начале партии развивайте фигуры и берегите поле f7 (f2 у белых) — его защищает только король. Ранние ошибки здесь часто приводят к быстрому мату.', 'На початку партії розвивайте фігури й бережіть поле f7 (f2 у білих) — його захищає лише король. Ранні помилки тут часто призводять до швидкого мату.', 'Al principio, desarrolla las piezas y vigila la casilla f7 (f2 para las blancas): solo la defiende el rey. Los errores tempranos ahí suelen acabar en un mate rápido.', 'Early on, develop your pieces and watch f7 (f2 for White) — only the king defends it. Mistakes there often lead to a quick mate.', 'En début de partie, développez vos pièces et surveillez f7 (f2 pour les blancs) : seul le roi la défend. Les erreurs à cet endroit mènent souvent à un mat rapide.') },
 };
 
-export const LANGS = [['ru', 'Русский'], ['uk', 'Українська'], ['es', 'Español'], ['en-US', 'English (US)'], ['en-GB', 'English (UK)'], ['fr', 'Français']];
+export const LANGS = [['ru', 'Русский'], ['es', 'Español']];
