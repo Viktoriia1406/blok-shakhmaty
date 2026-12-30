@@ -40,6 +40,9 @@ const ICONS = {
   play: '<path d="M8 21h8M9 17h6l1 4H8zM10 17c0-3-2-4-2-7a4 4 0 0 1 8 0c0 3-2 4-2 7"/><circle cx="12" cy="5" r="2"/>',
   learn: '<path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5c0-.8-.7-1.5-1.5-1.5H13v16h5.5c.8 0 1.5-.7 1.5-1.5z"/>',
   puzzles: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><path d="M13 16.5h7M16.5 13v7"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  shop: '<path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
   profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
   bot: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16.5h5"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
@@ -92,9 +95,10 @@ const THEMES = {
   pearl: ['#f4f5f8', '#e7ecf3', '#4f6b8f', '#7f97b5'],
 };
 function applyTheme() {
+  document.body.classList.toggle('dark', !!P.dark);
   const [b1, b2, a, a2] = THEMES[P.theme] || THEMES.sky, st = document.documentElement.style;
   st.setProperty('--bg1', b1); st.setProperty('--bg2', b2); st.setProperty('--acc', a); st.setProperty('--acc2', a2);
-  document.querySelectorAll('meta[name=theme-color]').forEach(m => m.content = b1);
+  document.querySelectorAll('meta[name=theme-color]').forEach(m => m.content = P.dark ? '#111318' : b1);
 }
 // ---------- Звук фигур: стук дерева о доску (синтез, без файлов) ----------
 let AC = null; const SND = {};
@@ -147,9 +151,9 @@ const BOARDS = { slate: ['#e7eaf0', '#8c97aa'], green: ['#eeeed2', '#769656'], b
 // ---------- Аккаунт и прогресс ----------
 let AUTH = ls.get('chess_auth', null); // { token, name }
 const progKey = () => 'chess_prog:' + (AUTH ? AUTH.name.toLowerCase() : '_');
-const DEF_P = { lessons: {}, puzzles: {}, stats: { w: 0, d: 0, l: 0 }, board: 'slate', theme: 'sky', sound: true, pieces: 'classic', snow: true };
+const DEF_P = { lessons: {}, puzzles: {}, fast: {}, missions: {}, owned: {}, botWins: {}, coins: 30, stats: { w: 0, d: 0, l: 0 }, board: 'slate', theme: 'sky', sound: true, pieces: 'classic', snow: true, dance: true };
 let P = { ...DEF_P };
-function loadP() { const p = ls.get(progKey(), {}); P = { ...DEF_P, ...p, stats: { ...DEF_P.stats, ...(p.stats || {}) } }; }
+function loadP() { const p = ls.get(progKey(), {}); P = { ...DEF_P, ...p, stats: { ...DEF_P.stats, ...(p.stats || {}) } }; for (const k of ['fast', 'missions', 'owned', 'botWins']) P[k] = { ...(p[k] || {}) }; }
 function mergeP(remote) {
   if (!remote) return;
   P.lessons = { ...remote.lessons, ...P.lessons };
@@ -161,6 +165,12 @@ function mergeP(remote) {
   if (typeof remote.sound === 'boolean') P.sound = remote.sound;
   if (remote.pieces && PIECE_SETS[remote.pieces]) P.pieces = remote.pieces;
   if (typeof remote.snow === 'boolean') P.snow = remote.snow;
+  if (!P.myLevel && remote.myLevel) P.myLevel = remote.myLevel;
+  for (const k of ['fast', 'missions', 'owned', 'botWins']) P[k] = { ...(remote[k] || {}), ...(P[k] || {}) };
+  if (typeof remote.coins === 'number' && remote.coins > (P.coins || 0) && !ls.get(progKey(), null)) P.coins = remote.coins;
+  else if (typeof remote.coins === 'number') P.coins = Math.max(P.coins || 0, remote.coins);
+  if (typeof remote.dance === 'boolean') P.dance = remote.dance;
+  if (typeof remote.dark === 'boolean') P.dark = remote.dark;
 }
 let syncT = null;
 function saveP() {
@@ -185,20 +195,95 @@ const LESSONS = [
   { id: 'mate', ex: [{ fen: '7k/8/5K2/8/8/8/8/6Q1 w - - 0 1', goal: 'mate' }, { fen: '4k3/R7/4K3/8/8/8/8/8 w - - 0 1', goal: 'mate' }] },
   { id: 'backrank', ex: [{ fen: '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', goal: 'mate' }, { fen: '6k1/5ppp/8/8/8/1Q6/5PPP/6K1 w - - 0 1', goal: 'mate' }] },
   { id: 'opening', ex: [{ fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', goal: 'mate' }, { fen: 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2', goal: 'mate' }] },
+  { id: 'mate2', ex: [{ fen: '3R4/8/k2K4/8/8/8/2Q5/8 w - - 0 1', goal: 'mate2' }, { fen: '8/6k1/8/8/8/7R/1K3R2/8 w - - 0 1', goal: 'mate2' }] },
+  { id: 'kinghelp', ex: [{ fen: '8/8/8/8/2K5/8/6Q1/3k4 w - - 0 1', goal: 'mate2' }, { fen: '8/8/4Q3/8/1K6/8/8/1k6 w - - 0 1', goal: 'mate2' }] },
+  { id: 'quiet', ex: [{ fen: '4Q3/8/3K4/5k2/8/3R4/8/8 w - - 0 1', goal: 'mate2' }, { fen: '2k5/5Q2/8/1K6/8/8/4N3/8 w - - 0 1', goal: 'mate2' }] },
 ];
-const PUZZLES = [
-  ['4k3/8/8/3q4/8/8/8/3RK3 w - - 0 1', 'capture:d5', 1], ['4k3/8/8/1b6/8/2N5/8/4K3 w - - 0 1', 'capture:b5', 1],
-  ['7k/8/5K2/8/8/8/8/6Q1 w - - 0 1', 'mate', 1], ['6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', 'mate', 1],
-  ['k7/7R/8/8/8/8/8/6RK w - - 0 1', 'mate', 1], ['4k3/R7/4K3/8/8/8/8/8 w - - 0 1', 'mate', 1],
-  ['3k4/8/3K4/8/8/8/8/7Q w - - 0 1', 'mate', 1], ['r5k1/8/8/8/8/8/5PPP/6K1 b - - 0 1', 'mate', 1],
-  ['1k6/8/1K6/8/8/8/8/7R w - - 0 1', 'mate', 1], ['7k/5Q2/6K1/8/8/8/8/8 w - - 0 1', 'mate', 1],
-  ['6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1', 'mate', 2], ['rnbqkbnr/ppppp2p/5p2/6p1/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 3', 'mate', 2],
-  ['7k/R7/1R6/8/8/8/8/7K w - - 0 1', 'mate', 2], ['k7/2P5/1K6/8/8/8/8/8 w - - 0 1', 'mate', 2],
-  ['3r2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1', 'mate', 2], ['6k1/6pp/8/8/8/8/1B6/1K4Q1 w - - 0 1', 'mate', 2],
-  ['k7/pp6/8/8/8/8/8/K6R w - - 0 1', 'mate', 2], ['6k1/8/8/8/8/5q2/6PP/7K b - - 0 1', 'mate', 2],
-  ['3r3k/8/8/8/8/8/PPP5/1K6 b - - 0 1', 'mate', 2], ['r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 0 1', 'mate', 2],
-  ['5rk1/5p1p/5PpQ/8/8/8/6PP/6K1 w - - 0 1', 'mate', 2], ['6k1/5ppp/8/8/8/1Q6/5PPP/6K1 w - - 0 1', 'mate', 2],
-].map(([fen, goal, lvl], i) => ({ id: 'p' + (i + 1), fen, goal, lvl }));
+const LID = Object.fromEntries(LESSONS.map((l, i) => [l.id, i]));
+const PZ = {
+  p1: ['4k3/8/8/3q4/8/8/8/3RK3 w - - 0 1', 'capture:d5'], p2: ['4k3/8/8/1b6/8/2N5/8/4K3 w - - 0 1', 'capture:b5'],
+  p3: ['7k/8/5K2/8/8/8/8/6Q1 w - - 0 1', 'mate'], p4: ['6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', 'mate'],
+  p5: ['k7/7R/8/8/8/8/8/6RK w - - 0 1', 'mate'], p6: ['4k3/R7/4K3/8/8/8/8/8 w - - 0 1', 'mate'],
+  p7: ['3k4/8/3K4/8/8/8/8/7Q w - - 0 1', 'mate'], p8: ['r5k1/8/8/8/8/8/5PPP/6K1 b - - 0 1', 'mate'],
+  p9: ['1k6/8/1K6/8/8/8/8/7R w - - 0 1', 'mate'], p10: ['7k/5Q2/6K1/8/8/8/8/8 w - - 0 1', 'mate'],
+  p11: ['6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1', 'mate'], p12: ['rnbqkbnr/ppppp2p/5p2/6p1/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 3', 'mate'],
+  p13: ['7k/R7/1R6/8/8/8/8/7K w - - 0 1', 'mate'], p14: ['k7/2P5/1K6/8/8/8/8/8 w - - 0 1', 'mate'],
+  p15: ['3r2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1', 'mate'], p16: ['6k1/6pp/8/8/8/8/1B6/1K4Q1 w - - 0 1', 'mate'],
+  p17: ['k7/pp6/8/8/8/8/8/K6R w - - 0 1', 'mate'], p18: ['6k1/8/8/8/8/5q2/6PP/7K b - - 0 1', 'mate'],
+  p19: ['3r3k/8/8/8/8/8/PPP5/1K6 b - - 0 1', 'mate'], p20: ['r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 0 1', 'mate'],
+  p21: ['5rk1/5p1p/5PpQ/8/8/8/6PP/6K1 w - - 0 1', 'mate'], p22: ['6k1/5ppp/8/8/8/1Q6/5PPP/6K1 w - - 0 1', 'mate'],
+  c1: ['8/8/8/8/3B4/2rk4/1K6/8 w - - 0 1', 'capture:c3'], c2: ['7r/8/8/8/2k5/8/1B6/4K3 w - - 0 1', 'capture:h8'],
+  c3: ['8/7b/5K2/2k1p3/4Q3/8/8/8 w - - 0 1', 'capture:h7'], c4: ['8/8/8/8/6K1/8/6k1/2nR4 w - - 0 1', 'capture:c1'],
+  c5: ['8/k7/8/1BK5/r7/8/8/8 w - - 0 1', 'capture:a4'], c6: ['8/R1n5/8/4k1K1/8/8/8/8 w - - 0 1', 'capture:c7'],
+  c7: ['4k3/8/7p/5K2/8/3Q4/8/1b6 w - - 0 1', 'capture:b1'], c8: ['3R3n/8/K7/8/8/8/2k5/8 w - - 0 1', 'capture:h8'],
+  c9: ['8/5K2/3Q4/1p6/5b2/1k6/8/8 w - - 0 1', 'capture:f4'], c10: ['8/4K3/8/4n3/4R3/8/8/3k4 w - - 0 1', 'capture:e5'],
+  d1: ['8/7K/8/2R5/8/1Q6/3k4/8 w - - 0 1', 'mate2'], d2: ['8/2k5/4Q3/5R2/1K6/8/8/8 w - - 0 1', 'mate2'],
+  d3: ['8/6k1/8/8/6K1/2R5/1Q6/8 w - - 0 1', 'mate2'], d4: ['1Q6/6k1/8/8/8/8/1K6/5R2 w - - 0 1', 'mate2'],
+  d5: ['6K1/8/8/8/6k1/8/5Q2/4R3 w - - 0 1', 'mate2'], d6: ['6k1/8/8/Q4K2/8/8/8/8 w - - 0 1', 'mate2'],
+  d7: ['8/7K/6R1/8/8/4R3/1k6/8 w - - 0 1', 'mate2'], d8: ['2K5/8/1k6/8/4p3/2R5/8/4R3 w - - 0 1', 'mate2'],
+  d9: ['5K2/8/8/8/2Q5/4N3/8/1k6 w - - 0 1', 'mate2'], d10: ['8/7Q/8/8/8/2Kp4/k7/6B1 w - - 0 1', 'mate2'],
+  d11: ['8/8/8/4K1Q1/8/8/7k/6N1 w - - 0 1', 'mate2'],
+};
+const PUZZLES = Object.entries(PZ).map(([id, [fen, goal]]) => ({ id, fen, goal }));
+const PBY = Object.fromEntries(PUZZLES.map(p => [p.id, p]));
+// Клуб: 7 уровней, у каждого свои уроки, задачи и задания
+const CLUB = {
+  1: { lessons: ['rook', 'bishop', 'knight'], puzzles: ['p1', 'p2', 'c1', 'c2', 'c3', 'c4'] },
+  2: { lessons: ['queen', 'pawn'], puzzles: ['c5', 'c6', 'c7', 'c8', 'c9', 'c10'] },
+  3: { lessons: ['mate'], puzzles: ['p3', 'p5', 'p6', 'p7', 'p9', 'p10'] },
+  4: { lessons: ['backrank', 'opening'], puzzles: ['p4', 'p8', 'p13', 'p14', 'p16', 'p17'] },
+  5: { lessons: ['mate2'], puzzles: ['p11', 'p12', 'p15', 'd1', 'd2', 'd3'] },
+  6: { lessons: ['kinghelp'], puzzles: ['p18', 'p19', 'p20', 'd4', 'd5', 'd6'] },
+  7: { lessons: ['quiet'], puzzles: ['p21', 'p22', 'd7', 'd8', 'd9', 'd10', 'd11'] },
+};
+const PZ_LEVEL = {}; for (const [n, c] of Object.entries(CLUB)) c.puzzles.forEach(id => PZ_LEVEL[id] = +n);
+const BOT_FOR = { 1: 1, 2: 1, 3: 2, 4: 3, 5: 3, 6: 4, 7: 5 };
+function missionsFor(n) {
+  return [
+    { id: `L${n}a`, kind: 'lessons', reward: 15 + 5 * n },
+    { id: `L${n}b`, kind: 'puzzles', reward: 20 + 5 * n },
+    { id: `L${n}c`, kind: 'fast', need: 3, reward: 15 + 5 * n },
+    n === 1 ? { id: 'L1d', kind: 'play', reward: 10 } : { id: `L${n}d`, kind: 'win', bot: BOT_FOR[n], reward: 10 * n },
+  ];
+}
+function missionProgress(n, m) {
+  const C = CLUB[n];
+  if (m.kind === 'lessons') return [C.lessons.filter(id => P.lessons[id]).length, C.lessons.length];
+  if (m.kind === 'puzzles') return [C.puzzles.filter(id => P.puzzles[id]).length, C.puzzles.length];
+  if (m.kind === 'fast') return [Math.min(m.need, C.puzzles.filter(id => P.fast[id]).length), m.need];
+  if (m.kind === 'play') return [Math.min(1, P.stats.w + P.stats.d + P.stats.l), 1];
+  if (m.kind === 'win') return [Math.min(1, P.botWins[m.bot] || 0) || Object.keys(P.botWins).some(l => +l >= m.bot && P.botWins[l]) ? 1 : 0, 1];
+  return [0, 1];
+}
+function missionText(m) {
+  if (m.kind === 'win') return t('ms_win').replace('{n}', m.bot);
+  if (m.kind === 'fast') return t('ms_fast').replace('{n}', m.need);
+  return t('ms_' + m.kind);
+}
+// Начисляем монеты за выполненные задания
+function checkMissions() {
+  for (let n = 1; n <= 7; n++) for (const m of missionsFor(n)) {
+    if (P.missions[m.id]) continue;
+    const [a, b] = missionProgress(n, m);
+    if (a >= b) { P.missions[m.id] = true; addCoins(m.reward, t('mission_done')); }
+  }
+  saveP();
+}
+function addCoins(n, label) {
+  if (!n) return;
+  P.coins = (P.coins || 0) + n; saveP();
+  coinToast(`${label ? label + ' ' : ''}+${n}`);
+  document.querySelectorAll('.coins b').forEach(el => el.textContent = P.coins);
+}
+const coinSVG = '<svg class="coin" viewBox="0 0 24 24"><defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset="1" stop-color="#e8a317"/></linearGradient></defs><circle cx="12" cy="12" r="10" fill="url(#cg)" stroke="#c98a0c" stroke-width="1.2"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#fff5c7" stroke-width="1.2" opacity=".8"/><path d="M12 8.5v7M10 10h3.2a1.3 1.3 0 0 1 0 2.6H10.8a1.3 1.3 0 0 0 0 2.6H14" stroke="#b4780a" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>';
+function coinToast(txt) {
+  const el = document.createElement('div'); el.className = 'cointoast'; el.innerHTML = `${coinSVG}<span>${esc(txt)}</span>`;
+  document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('show'));
+  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 400); }, 2200);
+}
+const coinPill = () => `<button class="coins" data-tab="shop">${coinSVG}<b>${P.coins || 0}</b></button>`;
+const PRICES = { pieces: { classic: 0, wood: 40, glass: 60, ruby: 80, emerald: 100, magic: 150 }, boards: { slate: 0, green: 0, blue: 20, wood: 30, marble: 40, lilac: 40, mint: 40, coral: 50 } };
+const owns = (kind, id) => !PRICES[kind][id] || (P.owned && P.owned[kind + ':' + id]);
 
 function goalMet(goal, mv, chess) {
   if (goal === 'mate') return chess.isCheckmate();
@@ -227,7 +312,7 @@ function boardHTML(o) {
     if (checkSq === sq) cls.push('chk');
     const coord = (ci === 0 ? `<i class="rk">${r}</i>` : '') + (ri === 7 ? `<i class="fl">${files[f]}</i>` : '');
     const dot = targets.has(sq) ? `<b class="${p ? 'ring' : 'dot'}"></b>` : '';
-    h += `<div class="${cls.join(' ')}" data-sq="${sq}">${coord}${p ? `<img src="${pieceURL(p.type, p.color)}" alt="">` : ''}${dot}</div>`;
+    h += `<div class="${cls.join(' ')}" data-sq="${sq}">${coord}${p ? `<img class="pc ${p.color}" style="--i:${(ri * 3 + ci) % 8}" src="${pieceURL(p.type, p.color)}" alt="">` : ''}${dot}</div>`;
   }));
   return `<div class="board">${h}</div>`;
 }
@@ -238,6 +323,7 @@ class Board {
     const targets = this.sel ? new Chess(this.o.fen).moves({ square: this.sel, verbose: true }) : [];
     this.el.innerHTML = boardHTML({ ...this.o, sel: this.sel, targets });
   }
+  dance(color) { if (P.dance === false) return; const bd = this.el.querySelector('.board'); if (!bd) return; bd.classList.add('dance-' + color); setTimeout(() => bd.classList.remove('dance-' + color), 3200); }
   canMove(color) { const m = this.o.mine; return m === 'both' || m === color; }
   click(e) {
     const sqEl = e.target.closest('.sq'); if (!sqEl) return;
@@ -289,11 +375,13 @@ function render() {
   if (view.name === 'online') return renderOnline();
   if (view.name === 'lesson') return renderLesson();
   if (view.name === 'puzzle') return renderPuzzle();
+  if (view.name === 'level') return renderLevel();
 }
 
 // ---------- Вход ----------
 let authMode = 'login';
 function renderAuth(err = '', canCreate = false) {
+  document.body.classList.add('steel');
   app.innerHTML = `<div class="auth">
     <div class="logo"><img src="${pieceURL('n', 'w')}" alt=""></div>
     <h1>${t('app')}</h1>
@@ -330,15 +418,34 @@ function renderAuth(err = '', canCreate = false) {
 function afterLogin() {
   const code = pendingJoin; pendingJoin = null;
   if (code) return joinOnline(code);
+  if (!P.myLevel) return go({ name: 'level', first: true });
   go({ name: 'tabs', tab: 'play' });
+}
+
+// ---------- Мой уровень (7 ступеней) ----------
+function renderLevel() {
+  document.body.classList.remove('steel');
+  const first = view.first;
+  app.innerHTML = `<div class="page lvpage">
+    ${first ? '' : `<header class="nav"><button class="navbtn" data-back>${icon('back')}</button><b></b><span class="navbtn"></span></header>`}
+    <header class="large"><h1>${t('my_level_q')}</h1><small class="lvsub">${t('my_level_sub')}</small></header>
+    <div class="lvlist">${[1, 2, 3, 4, 5, 6, 7].map(n => `<button class="lvcard ${P.myLevel === n ? 'on' : ''}" data-lv="${n}">
+      <span class="lvnum">${n}</span><span class="row-t"><b>${t('ml' + n)}</b><small>${t('ml' + n + 'd')}</small></span>${P.myLevel === n ? icon('check', 'acc') : ''}</button>`).join('')}</div>
+  </div>`;
+  const b = app.querySelector('[data-back]'); if (b) b.onclick = () => go({ name: 'tabs', tab: 'profile' });
+  app.querySelectorAll('[data-lv]').forEach(el => el.onclick = () => {
+    P.myLevel = +el.dataset.lv; ls.set('chess_bot_level', BOT_FOR[P.myLevel]); saveP(); sound('move');
+    go({ name: 'tabs', tab: first ? 'play' : 'profile' });
+  });
 }
 
 // ---------- Вкладки ----------
 function renderTabs() {
   const tab = view.tab;
-  const body = tab === 'play' ? tabPlay() : tab === 'learn' ? tabLearn() : tab === 'puzzles' ? tabPuzzles() : tabProfile();
-  app.innerHTML = `<div class="page">${body}</div>
-  <nav class="tabbar">${['play', 'learn', 'puzzles', 'profile'].map(k => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${icon(k)}<span>${t('tab_' + k)}</span></button>`).join('')}</nav>`;
+  document.body.classList.remove('steel');
+  const body = tab === 'play' ? tabPlay() : tab === 'learn' ? tabLearn() : tab === 'shop' ? tabShop() : tabProfile();
+  app.innerHTML = `<div class="page"><div class="topbar"><button class="modebtn" data-act="darkmode" aria-label="theme">${icon(P.dark ? 'moon' : 'sun')}</button></div>${body}</div>
+  <nav class="tabbar">${['play', 'learn', 'shop', 'profile'].map(k => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${icon(k)}<span>${t('tab_' + k)}</span></button>`).join('')}</nav>`;
   app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go({ name: 'tabs', tab: b.dataset.tab }));
   bindTab(tab);
 }
@@ -348,7 +455,8 @@ const row = (ic, title, sub, act, right = icon('chev', 'muted')) =>
 function tabPlay() {
   const saved = ls.get(progKey() + ':bot', null);
   const s = P.stats, total = s.w + s.d + s.l;
-  return `<header class="large"><small>${t('hello')}, ${esc(AUTH.name)}</small><h1>${t('tab_play')}</h1></header>
+  return `<header class="large hasc"><div><small>${t('hello')}, ${esc(AUTH.name)}</small><h1>${t('tab_play')}</h1></div>${coinPill()}</header>
+    ${P.myLevel ? `<button class="card tap lvbadge" data-act="mylevel"><span class="lvnum">${P.myLevel}</span><span class="row-t"><b>${t('my_level')}: ${t('ml' + P.myLevel)}</b><small>${t('ml' + P.myLevel + 'd')}</small></span>${icon('chev', 'muted')}</button>` : ''}
     ${saved && !saved.over ? `<div class="group">${row('bot', t('resume'), `${t('computer')} · ${t('lv' + saved.level)}`, 'resume')}</div>` : ''}
     <div class="group">
       ${row('bot', t('vs_bot'), t('vs_bot_sub'), 'bot')}
@@ -363,46 +471,65 @@ function tabPlay() {
       <div><b>${s.l}</b><small>${t('losses')}</small></div>
     </div>`;
 }
+function levelStats(n) {
+  const C = CLUB[n], ms = missionsFor(n);
+  const done = C.lessons.filter(id => P.lessons[id]).length + C.puzzles.filter(id => P.puzzles[id]).length + ms.filter(m => P.missions[m.id]).length;
+  return [done, C.lessons.length + C.puzzles.length + ms.length];
+}
 function tabLearn() {
-  const done = LESSONS.filter(l => P.lessons[l.id]).length;
-  return `<header class="large"><h1>${t('tab_learn')}</h1></header>
-    <div class="card prog"><div class="prog-top"><span>${t('lessons_done')}</span><b>${done} ${t('of')} ${LESSONS.length}</b></div><div class="bar"><i style="width:${done / LESSONS.length * 100}%"></i></div></div>
-    <div class="group">${LESSONS.map((l, i) => {
-      const ok = P.lessons[l.id];
-      return `<button class="row" data-lesson="${i}"><span class="num ${ok ? 'ok' : ''}">${ok ? icon('check') : i + 1}</span><span class="row-t"><b>${esc(tr(LESSON_TEXT[l.id].t))}</b><small>${t('ex_count')}</small></span>${icon('chev', 'muted')}</button>`;
-    }).join('')}</div>`;
+  const n = view.lv || P.myLevel || 1, C = CLUB[n];
+  const [d, tot] = levelStats(n);
+  const nextPz = C.puzzles.find(id => !P.puzzles[id]);
+  return `<header class="large hasc"><div><small>${t('club')}</small><h1>${t('tab_learn')}</h1></div>${coinPill()}</header>
+    <div class="chips">${[1, 2, 3, 4, 5, 6, 7].map(k => { const [a, b] = levelStats(k); return `<button class="chip ${k === n ? 'on' : ''} ${a === b ? 'full' : ''}" data-lvl="${k}">${a === b ? icon('check') : k}</button>`; }).join('')}</div>
+    <div class="card lvhead"><span class="lvnum">${n}</span><div class="row-t"><b>${t('ml' + n)}${n === P.myLevel ? ` · <span class="acc">${t('for_level')}</span>` : ''}</b><small>${t('ml' + n + 'd')}</small></div></div>
+    <div class="card prog"><div class="prog-top"><span>${t('progress')}</span><b>${d} ${t('of')} ${tot}</b></div><div class="bar"><i style="width:${d / tot * 100}%"></i></div></div>
+    <h2 class="sec">${t('tab_learn_lessons')}</h2>
+    <div class="group">${C.lessons.map(id => {
+      const ok = P.lessons[id], L = LESSONS[LID[id]];
+      return `<button class="row" data-lesson="${LID[id]}"><span class="num ${ok ? 'ok' : ''}">${ok ? icon('check') : icon('learn')}</span><span class="row-t"><b>${esc(tr(LESSON_TEXT[id].t))}</b><small>${t('ex_count')}</small></span>${ok ? '' : `<span class="reward">${coinSVG}10</span>`}</button>`;
+    }).join('')}</div>
+    <h2 class="sec">${t('tab_puzzles')}</h2>
+    <div class="tiles">${C.puzzles.map((id, i) => `<button class="tile ${P.puzzles[id] ? 'ok' : ''} ${P.fast[id] ? 'fast' : ''}" data-pz="${id}">${P.puzzles[id] ? icon('check') : i + 1}</button>`).join('')}</div>
+    ${nextPz ? `<button class="btn" data-pz="${nextPz}">${t('next_puzzle')}</button>` : ''}
+    <h2 class="sec">${t('missions')}</h2>
+    <div class="group">${missionsFor(n).map(m => {
+      const [a, b] = missionProgress(n, m), ok = P.missions[m.id];
+      return `<div class="row static"><span class="num ${ok ? 'ok' : ''}">${ok ? icon('check') : icon('flag')}</span><span class="row-t"><b>${missionText(m)}</b><small>${ok ? t('done') : `${a} / ${b}`}</small>${ok ? '' : `<span class="mbar"><i style="width:${a / b * 100}%"></i></span>`}</span><span class="reward ${ok ? 'got' : ''}">${coinSVG}${m.reward}</span></div>`;
+    }).join('')}</div>
+    <p class="foot">${t('fast_note')}</p>`;
 }
-function tabPuzzles() {
-  const done = PUZZLES.filter(p => P.puzzles[p.id]).length;
-  return `<header class="large"><h1>${t('tab_puzzles')}</h1></header>
-    <div class="card prog"><div class="prog-top"><span>${t('solved')}</span><b>${done} ${t('of')} ${PUZZLES.length}</b></div><div class="bar"><i style="width:${done / PUZZLES.length * 100}%"></i></div></div>
-    <button class="btn" data-act="nextpz">${done === PUZZLES.length ? t('all_solved') : t('next_puzzle')}</button>
-    <h2 class="sec">${t('p_easy')}</h2>
-    <div class="tiles">${PUZZLES.filter(p => p.lvl === 1).map(p => tile(p)).join('')}</div>
-    <h2 class="sec">${t('p_mid')}</h2>
-    <div class="tiles">${PUZZLES.filter(p => p.lvl === 2).map(p => tile(p)).join('')}</div>`;
+function tabShop() {
+  const item = (kind, id, inner, label) => {
+    const price = PRICES[kind][id], have = owns(kind, id), cur = kind === 'pieces' ? P.pieces === id : P.board === id;
+    return `<button class="pset ${cur ? 'on' : ''}" data-buy="${kind}:${id}">${inner}<span class="pname">${label}</span><span class="price ${have ? 'have' : ''}">${cur ? t('selected') : have ? t('choose') : `${coinSVG}${price}`}</span></button>`;
+  };
+  return `<header class="large hasc"><div><h1>${t('tab_shop')}</h1></div>${coinPill()}</header>
+    <p class="foot top">${t('shop_note')}</p>
+    <h2 class="sec">${t('pieces')}</h2>
+    <div class="psets">${Object.keys(PIECE_SETS).map(id => item('pieces', id, `<span class="pv">${['k', 'q', 'n'].map(tp => `<img src="${pieceURL(tp, 'w', id)}">`).join('')}${['k', 'n'].map(tp => `<img src="${pieceURL(tp, 'b', id)}">`).join('')}</span>`, t('ps_' + id))).join('')}</div>
+    <h2 class="sec">${t('board')}</h2>
+    <div class="psets b4">${Object.entries(BOARDS).map(([id, [l, d]]) => item('boards', id, `<span class="mini" style="--l:${l};--d:${d}"></span>`, t('b_' + id))).join('')}</div>`;
 }
-const tile = p => `<button class="tile ${P.puzzles[p.id] ? 'ok' : ''}" data-pz="${p.id}">${P.puzzles[p.id] ? icon('check') : p.id.slice(1)}</button>`;
 function tabProfile() {
   const s = P.stats;
   const lessons = LESSONS.filter(l => P.lessons[l.id]).length, pz = PUZZLES.filter(p => P.puzzles[p.id]).length;
-  return `<header class="large"><h1>${t('tab_profile')}</h1></header>
+  return `<header class="large hasc"><div><h1>${t('tab_profile')}</h1></div>${coinPill()}</header>
     <div class="card me"><div class="avatar">${esc(AUTH.name.slice(0, 1).toUpperCase())}</div><div><b>${esc(AUTH.name)}</b><small>${t('account')}</small></div></div>
+    <div class="group"><button class="row" data-act="mylevel"><span class="lvnum sm">${P.myLevel || '?'}</span><span class="row-t"><b>${t('my_level')}</b><small>${P.myLevel ? t('ml' + P.myLevel) + ' — ' + t('ml' + P.myLevel + 'd') : ''}</small></span>${icon('chev', 'muted')}</button></div>
     <h2 class="sec">${t('progress')}</h2>
     <div class="group">
       <div class="row static"><span class="row-t"><b>${t('games')}</b></span><span class="val">${s.w + s.d + s.l} · ${s.w}/${s.d}/${s.l}</span></div>
-      <div class="row static"><span class="row-t"><b>${t('tab_learn')}</b></span><span class="val">${lessons} ${t('of')} ${LESSONS.length}</span></div>
+      <div class="row static"><span class="row-t"><b>${t('tab_learn_lessons')}</b></span><span class="val">${lessons} ${t('of')} ${LESSONS.length}</span></div>
       <div class="row static"><span class="row-t"><b>${t('tab_puzzles')}</b></span><span class="val">${pz} ${t('of')} ${PUZZLES.length}</span></div>
+      <div class="row static"><span class="row-t"><b>${t('coins')}</b></span><span class="val coinval">${coinSVG}${P.coins || 0}</span></div>
     </div>
     <p class="foot">${t('sync_note')}</p>
     <h2 class="sec">${t('background')}</h2>
     <div class="themes">${Object.entries(THEMES).map(([id, [b1, b2, a]]) => `<button class="bopt ${P.theme === id ? 'on' : ''}" data-theme="${id}"><span class="mini th" style="--l:${b1};--d:${b2};--a:${a}"></span>${t('th_' + id)}</button>`).join('')}</div>
     <div class="group"><div class="row static"><span class="row-t"><b>${t('sounds')}</b><small>${t('sounds_sub')}</small></span><button class="tog ${P.sound !== false ? 'on' : ''}" data-act="sound"></button></div>
+      <div class="row static"><span class="row-t"><b>${t('dance')}</b><small>${t('dance_sub')}</small></span><button class="tog ${P.dance !== false ? 'on' : ''}" data-act="dance"></button></div>
       <div class="row static"><span class="row-t"><b>${t('snow')}</b><small>${t('snow_sub')}</small></span><button class="tog ${P.snow !== false ? 'on' : ''}" data-act="snow"></button></div></div>
-    <h2 class="sec">${t('pieces')}</h2>
-    <div class="psets">${Object.keys(PIECE_SETS).map(id => `<button class="pset ${P.pieces === id ? 'on' : ''}" data-pieces="${id}"><span class="pv">${['k', 'q', 'n'].map(tp => `<img src="${pieceURL(tp, 'w', id)}">`).join('')}${['k', 'n'].map(tp => `<img src="${pieceURL(tp, 'b', id)}">`).join('')}</span>${t('ps_' + id)}</button>`).join('')}</div>
-    <h2 class="sec">${t('board')}</h2>
-    <div class="boards">${Object.entries(BOARDS).map(([id, [l, d]]) => `<button class="bopt ${P.board === id ? 'on' : ''}" data-board="${id}"><span class="mini" style="--l:${l};--d:${d}"></span>${t('b_' + id)}</button>`).join('')}</div>
     <h2 class="sec">${t('language')}</h2>
     <div class="group">${LANGS.map(([id, n]) => `<button class="row" data-lang="${id}"><span class="row-t"><b>${n}</b></span>${LANG === id ? icon('check', 'acc') : ''}</button>`).join('')}</div>
     <div class="group"><button class="row danger" data-act="logout"><span class="row-t"><b>${t('logout')}</b></span></button></div>`;
@@ -411,20 +538,34 @@ function bindTab(tab) {
   const on = (sel, fn) => app.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b));
   if (tab === 'play') {
     on('[data-act=bot]', () => botSheet());
+    on('[data-act=mylevel]', () => go({ name: 'level' }));
     on('[data-act=friend]', () => friendSheet());
     on('[data-act=code]', () => codeSheet());
     on('[data-act=resume]', () => { const s = ls.get(progKey() + ':bot'); go({ name: 'bot', ...s }); });
   }
-  if (tab === 'learn') on('[data-lesson]', b => go({ name: 'lesson', i: +b.dataset.lesson, step: 0 }));
-  if (tab === 'puzzles') {
+  on('.coins', () => go({ name: 'tabs', tab: 'shop' }));
+  on('[data-act=darkmode]', () => { P.dark = !P.dark; saveP(); applyTheme(); sound('move'); render(); });
+  if (tab === 'learn') {
+    on('[data-lesson]', b => go({ name: 'lesson', i: +b.dataset.lesson, step: 0, lv: view.lv }));
     on('[data-pz]', b => go({ name: 'puzzle', id: b.dataset.pz }));
-    on('[data-act=nextpz]', () => { const p = PUZZLES.find(x => !P.puzzles[x.id]) || PUZZLES[0]; go({ name: 'puzzle', id: p.id }); });
+    on('[data-lvl]', b => go({ name: 'tabs', tab: 'learn', lv: +b.dataset.lvl }));
   }
+  if (tab === 'shop') on('[data-buy]', async b => {
+    const [kind, id] = b.dataset.buy.split(':');
+    if (!owns(kind, id)) {
+      const price = PRICES[kind][id];
+      if ((P.coins || 0) < price) { sound('wrong'); return toast(t('not_enough').replace('{n}', price - (P.coins || 0))); }
+      if (!(await confirmSheet(`${t(kind === 'pieces' ? 'ps_' + id : 'b_' + id)} — ${price} ${t('coins_short')}`, t('buy')))) return;
+      P.coins -= price; P.owned[kind + ':' + id] = true; coinToast(`-${price}`);
+    }
+    if (kind === 'pieces') P.pieces = id; else { P.board = id; applyBoard(); }
+    saveP(); sound('move'); render();
+  });
   if (tab === 'profile') {
-    on('[data-board]', b => { P.board = b.dataset.board; saveP(); applyBoard(); render(); });
     on('[data-lang]', b => setLang(b.dataset.lang));
-    on('[data-pieces]', b => { P.pieces = b.dataset.pieces; saveP(); sound('move'); render(); });
+    on('[data-act=mylevel]', () => go({ name: 'level' }));
     on('[data-theme]', b => { P.theme = b.dataset.theme; saveP(); applyTheme(); render(); });
+    on('[data-act=dance]', () => { P.dance = P.dance === false; saveP(); render(); });
     on('[data-act=snow]', () => { P.snow = P.snow === false; saveP(); applySnow(); render(); });
     on('[data-act=sound]', () => { P.sound = P.sound === false; saveP(); if (P.sound) sound('move'); render(); });
     on('[data-act=logout]', async () => {
@@ -437,7 +578,7 @@ function bindTab(tab) {
 
 // ---------- Игра с ботом ----------
 function botSheet() {
-  const st = { level: String(ls.get('chess_bot_level', 2)), color: 'w' };
+  const st = { level: String(ls.get('chess_bot_level', BOT_FOR[P.myLevel] || 2)), color: 'w' };
   sheet(`<h3>${t('vs_bot')}</h3>
     <div class="label">${t('level')}</div>
     <div class="levels">${[1, 2, 3, 4, 5].map(l => `<button class="${String(l) === st.level ? 'on' : ''}" data-l="${l}"><b>${l}</b><small>${t('lv' + l)}</small></button>`).join('')}</div>
@@ -496,6 +637,7 @@ function gameShell(title, top, bottom, tools) {
   </div>`;
 }
 function renderBotGame() {
+  document.body.classList.remove('steel');
   const g = view;
   const c = new Chess(); if (g.pgn) c.loadPgn(g.pgn);
   let orient = g.color, busy = false;
@@ -518,6 +660,9 @@ function renderBotGame() {
   const sync = () => { board.set({ fen: c.fen(), orient, last: last(), mine: g.over || busy ? 'none' : g.color }); bars(); };
   const finish = res => {
     g.over = res; save(); recordResult(res, g.color); sync();
+    if (res.winner === g.color) { board.dance(g.color); P.botWins[g.level] = (P.botWins[g.level] || 0) + 1; addCoins(3 * g.level, t('r_win')); }
+    else if (!res.winner) addCoins(1);
+    checkMissions();
     sheet(`<h3>${resultTitle(res, g.color)}</h3><p class="center muted">${t('why_' + res.type)}</p>
       <button class="btn" data-new>${t('new_game')}</button><button class="btn ghost" data-home>${t('home')}</button>`, (w, close) => {
       w.querySelector('[data-new]').onclick = () => { close(); const ng = { level: g.level, color: g.color, pgn: '', over: null }; ls.set(progKey() + ':bot', ng); go({ name: 'bot', ...ng }); };
@@ -608,6 +753,7 @@ function startOnline(code, seat) {
 }
 const linkFor = code => `${location.origin}/?g=${code}`;
 function renderOnline() {
+  document.body.classList.remove('steel');
   app.innerHTML = gameShell(t('vs_friend'), '<div id="top"></div>', '<div id="bot"></div>',
     `<button class="tool" data-draw>${icon('half')}<span>${t('offer_draw')}</span></button>
      <button class="tool" data-flip>${icon('flip')}<span>${t('flip')}</span></button>
@@ -669,7 +815,7 @@ function onlineUpdate() {
   const key = s.code + ':' + s.game;
   if (s.result && resultShownFor !== key) {
     resultShownFor = key;
-    if (me && !onl.recorded) { onl.recorded = true; recordResult(s.result, me); }
+    if (me && !onl.recorded) { onl.recorded = true; recordResult(s.result, me); if (s.result.winner === me) { onl.board.dance(me); addCoins(5, t('r_win')); } checkMissions(); }
     onl.resSheet = sheet(`<h3>${resultTitle(s.result, me)}</h3><p class="center muted">${t('why_' + s.result.type)}</p>
       <div id="rmx"></div>${me ? `<button class="btn" data-rm>${t('rematch')}</button>` : ''}<button class="btn ghost" data-home>${t('home')}</button>`, (w, close) => {
       const rm = w.querySelector('[data-rm]'); if (rm) rm.onclick = () => { socket.emit('rematch'); rm.disabled = true; rm.textContent = t('rematch_wait'); };
@@ -687,58 +833,91 @@ function copyText(txt) {
 
 // ---------- Уроки ----------
 function renderLesson() {
+  document.body.classList.remove('steel');
   const L = LESSONS[view.i], step = view.step, ex = L.ex[step];
   const txt = LESSON_TEXT[L.id];
   const c = new Chess(ex.fen);
   app.innerHTML = `<div class="game">
-    <header class="nav"><button class="navbtn" data-back>${icon('back')}</button><b>${t('lesson')} ${view.i + 1}</b><span class="navbtn"></span></header>
+    <header class="nav"><button class="navbtn" data-back>${icon('back')}</button><b>${t('lesson')}</b><span class="navbtn"></span></header>
     <div class="steps">${L.ex.map((_, i) => `<i class="${i < step ? 'done' : i === step ? 'cur' : ''}"></i>`).join('')}</div>
     <div class="card lesson"><h2>${esc(tr(txt.t))}</h2><p>${esc(tr(txt.d))}</p></div>
     <div class="task">${t('exercise')} ${step + 1}: ${puzzlePrompt(ex.goal, c.turn())}</div>
     <div class="board-wrap" id="bd"></div><div id="fb" class="fb"></div></div>`;
-  app.querySelector('[data-back]').onclick = () => go({ name: 'tabs', tab: 'learn' });
-  solveOn($('#bd'), ex, () => {
+  app.querySelector('[data-back]').onclick = () => go({ name: 'tabs', tab: 'learn', lv: view.lv });
+  const bd = solveOn($('#bd'), ex, () => {
     const lastStep = step === L.ex.length - 1;
-    if (lastStep) { P.lessons[L.id] = true; saveP(); }
+    if (lastStep) { const first = !P.lessons[L.id]; P.lessons[L.id] = true; saveP(); if (first) addCoins(10, t('lesson_done')); checkMissions(); bd.dance(new Chess(ex.fen).turn()); }
     $('#fb').innerHTML = `<div class="ok">${icon('check')} ${lastStep ? t('lesson_done') : t('correct')}</div><button class="btn" data-next>${lastStep ? t('done') : t('next')}</button>`;
-    $('#fb').querySelector('[data-next]').onclick = () => lastStep ? go({ name: 'tabs', tab: 'learn' }) : go({ name: 'lesson', i: view.i, step: step + 1 });
+    $('#fb').querySelector('[data-next]').onclick = () => lastStep ? go({ name: 'tabs', tab: 'learn', lv: view.lv }) : go({ name: 'lesson', i: view.i, step: step + 1, lv: view.lv });
   });
 }
 function puzzlePrompt(goal, turn) {
   if (goal === 'mate') return turn === 'w' ? t('p_mate_w') : t('p_mate_b');
+  if (goal === 'mate2') return turn === 'w' ? t('p_mate2_w') : t('p_mate2_b');
   if (goal.startsWith('to:')) return t('p_promote');
   return turn === 'w' ? t('p_cap_w') : t('p_cap_b');
 }
+function mateMoves(c) { return c.moves({ verbose: true }).filter(m => { c.move(m); const ok = c.isCheckmate(); c.undo(); return ok; }); }
+// После хода решающего: ведёт ли позиция к мату следующим ходом при любом ответе? Возвращает лучший ответ защиты или null
+function mate2Defence(c) {
+  const reps = c.moves({ verbose: true }); if (!reps.length) return null;
+  let best = null, bestN = 1e9;
+  for (const r of reps) { c.move(r); const n = mateMoves(c).length; c.undo(); if (n === 0) return false; if (n < bestN || (n === bestN && Math.random() < .5)) { bestN = n; best = r; } }
+  return best;
+}
 function solveOn(el, ex, onOk) {
-  const c = new Chess(ex.fen);
-  const b = new Board(el, { fen: ex.fen, orient: c.turn(), mine: c.turn(), last: null, onMove: (from, to, promotion) => {
-    const g = new Chess(ex.fen); const mv = g.move({ from, to, promotion }); moveSound(mv, g);
+  const start = new Chess(ex.fen), side = start.turn();
+  let fen = ex.fen, stage = 0; // для mate2: stage 0 — первый ход, 1 — мат
+  const fail = () => {
+    setTimeout(() => sound('wrong'), 250);
+    $('#fb').innerHTML = `<div class="bad">${t('wrong')}</div>`;
+    el.classList.add('shake');
+    setTimeout(() => { el.classList.remove('shake'); fen = ex.fen; stage = 0; b.set({ fen, last: null, mine: side }); }, 700);
+  };
+  const b = new Board(el, { fen, orient: side, mine: side, last: null, onMove: (from, to, promotion) => {
+    const g = new Chess(fen); const mv = g.move({ from, to, promotion }); moveSound(mv, g);
     b.set({ fen: g.fen(), last: { from, to }, mine: 'none' });
-    if (goalMet(ex.goal, mv, g) || (ex.alt && goalMet(ex.alt, mv, g))) { haptic(); onOk(); }
-    else {
-      setTimeout(() => sound('wrong'), 250);
-      $('#fb').innerHTML = `<div class="bad">${t('wrong')}</div>`;
-      el.classList.add('shake'); setTimeout(() => { el.classList.remove('shake'); b.set({ fen: ex.fen, last: null, mine: c.turn() }); }, 700);
+    if (ex.goal !== 'mate2') {
+      if (goalMet(ex.goal, mv, g) || (ex.alt && goalMet(ex.alt, mv, g))) { haptic(); onOk(); } else fail();
+      return;
     }
+    if (g.isCheckmate()) { haptic(); return onOk(); }
+    if (stage === 1) return fail();
+    const reply = mate2Defence(g);
+    if (!reply) return fail();
+    $('#fb').innerHTML = `<div class="ok">${icon('check')} ${t('good_move')}</div>`;
+    setTimeout(() => {
+      const r = g.move(reply); moveSound(r, g); fen = g.fen(); stage = 1;
+      b.set({ fen, last: { from: r.from, to: r.to }, mine: side });
+      $('#fb').innerHTML = `<div class="hintline">${t('now_mate')}</div>`;
+    }, 550);
   } });
   return b;
 }
 
 // ---------- Задачи ----------
 function renderPuzzle() {
-  const idx = PUZZLES.findIndex(p => p.id === view.id), pz = PUZZLES[idx];
-  const c = new Chess(pz.fen);
+  document.body.classList.remove('steel');
+  const pz = PBY[view.id], lv = PZ_LEVEL[pz.id] || 1, list = CLUB[lv].puzzles, idx = list.indexOf(pz.id);
+  const c = new Chess(pz.fen), t0 = Date.now();
   app.innerHTML = `<div class="game">
-    <header class="nav"><button class="navbtn" data-back>${icon('back')}</button><b>${t('puzzle')} ${idx + 1}</b><span class="navbtn"></span></header>
+    <header class="nav"><button class="navbtn" data-back>${icon('back')}</button><b>${t('level')} ${lv} · ${t('puzzle')} ${idx + 1}</b>${coinPill()}</header>
     <div class="task big"><span class="pdot ${c.turn()}"></span>${puzzlePrompt(pz.goal, c.turn())}</div>
     <div class="board-wrap" id="bd"></div><div id="fb" class="fb"></div></div>`;
-  app.querySelector('[data-back]').onclick = () => go({ name: 'tabs', tab: 'puzzles' });
-  solveOn($('#bd'), pz, () => {
-    P.puzzles[pz.id] = true; saveP();
-    const nxt = PUZZLES.slice(idx + 1).find(p => !P.puzzles[p.id]) || PUZZLES.find(p => !P.puzzles[p.id]);
-    $('#fb').innerHTML = `<div class="ok">${icon('check')} ${t('correct')}</div>${nxt ? `<button class="btn" data-next>${t('next_puzzle')}</button>` : `<button class="btn" data-home>${t('all_solved')}</button>`}`;
-    const n = $('#fb').querySelector('[data-next]'); if (n) n.onclick = () => go({ name: 'puzzle', id: nxt.id });
-    const h = $('#fb').querySelector('[data-home]'); if (h) h.onclick = () => go({ name: 'tabs', tab: 'puzzles' });
+  app.querySelector('[data-back]').onclick = () => go({ name: 'tabs', tab: 'learn', lv });
+  app.querySelector('.coins').onclick = () => go({ name: 'tabs', tab: 'shop' });
+  const bd = solveOn($('#bd'), pz, () => {
+    const first = !P.puzzles[pz.id], secs = (Date.now() - t0) / 1000, fast = secs <= 30;
+    P.puzzles[pz.id] = true;
+    let bonus = 0;
+    if (fast && !P.fast[pz.id]) { P.fast[pz.id] = true; bonus = 5; }
+    saveP();
+    if (first || bonus) addCoins((first ? 5 : 0) + bonus, fast ? t('fast') : t('correct'));
+    checkMissions(); bd.dance(c.turn());
+    const nxt = list.slice(idx + 1).find(id => !P.puzzles[id]) || list.find(id => !P.puzzles[id]);
+    $('#fb').innerHTML = `<div class="ok">${icon('check')} ${t('correct')} · ${Math.round(secs)} ${t('sec')}</div>${nxt ? `<button class="btn" data-next>${t('next_puzzle')}</button>` : `<button class="btn" data-home>${t('level_done')}</button>`}`;
+    const n = $('#fb').querySelector('[data-next]'); if (n) n.onclick = () => go({ name: 'puzzle', id: nxt });
+    const h = $('#fb').querySelector('[data-home]'); if (h) h.onclick = () => go({ name: 'tabs', tab: 'learn', lv });
   });
 }
 
