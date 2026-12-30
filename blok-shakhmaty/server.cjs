@@ -167,6 +167,65 @@ app.post('/api/inbox/claim', (req, res) => {
   res.json({ gifts });
 });
 
+// ---------- Аккаунты: имя + пароль (data/accounts.json) ----------
+const ACC_FILE = path.join(DATA_DIR, 'accounts.json');
+let ACC = { users: {}, sessions: {} };
+try { ACC = JSON.parse(fs.readFileSync(ACC_FILE, 'utf8')); } catch {}
+let accTimer = null;
+function persistAcc() {
+  clearTimeout(accTimer);
+  accTimer = setTimeout(() => {
+    try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(ACC_FILE + '.tmp', JSON.stringify(ACC)); fs.renameSync(ACC_FILE + '.tmp', ACC_FILE); }
+    catch (e) { console.error('accounts save failed:', e.message); }
+  }, 300);
+}
+const accKey = n => n.trim().toLowerCase();
+const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
+const tries = new Map();
+function cleanProgress(p) {
+  try { const s = JSON.stringify(p || {}); return s.length <= 8000 ? JSON.parse(s) : null; } catch { return null; }
+}
+app.post('/api/auth', (req, res) => {
+  const ip = req.headers['x-forwarded-for'] || req.ip;
+  const t = tries.get(ip) || { n: 0, at: Date.now() };
+  if (Date.now() - t.at > 10 * 60 * 1000) { t.n = 0; t.at = Date.now(); }
+  if (++t.n > 30) return res.json({ error: 'too_many' });
+  tries.set(ip, t);
+  const { name, password, mode, progress } = req.body || {};
+  const n = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+  const pw = String(password || '');
+  if (n.length < 2) return res.json({ error: 'name_short' });
+  if (pw.length < 4 || pw.length > 100) return res.json({ error: 'pw_short' });
+  const k = accKey(n);
+  let u = ACC.users[k];
+  if (mode === 'register') {
+    if (u) return res.json({ error: 'name_taken' });
+    const salt = crypto.randomBytes(16).toString('hex');
+    u = ACC.users[k] = { name: n, salt, hash: hashPw(pw, salt), created: Date.now(), progress: cleanProgress(progress) || {} };
+  } else {
+    if (!u) return res.json({ error: 'no_user' });
+    const h = hashPw(pw, u.salt);
+    if (!crypto.timingSafeEqual(Buffer.from(h, 'hex'), Buffer.from(u.hash, 'hex'))) return res.json({ error: 'bad_pw' });
+  }
+  const token = crypto.randomBytes(24).toString('hex');
+  ACC.sessions[token] = k;
+  persistAcc();
+  res.json({ ok: true, token, name: u.name, progress: u.progress || {} });
+});
+app.post('/api/me', (req, res) => {
+  const k = ACC.sessions[(req.body || {}).token]; const u = k && ACC.users[k];
+  if (!u) return res.json({ error: 'no_session' });
+  res.json({ ok: true, name: u.name, progress: u.progress || {} });
+});
+app.post('/api/progress', (req, res) => {
+  const { token, progress } = req.body || {};
+  const k = ACC.sessions[token]; const u = k && ACC.users[k];
+  if (!u) return res.json({ error: 'no_session' });
+  const p = cleanProgress(progress); if (!p) return res.json({ error: 'too_big' });
+  u.progress = p; persistAcc(); res.json({ ok: true });
+});
+app.post('/api/logout', (req, res) => { delete ACC.sessions[(req.body || {}).token]; persistAcc(); res.json({ ok: true }); });
+
 io.on('connection', socket => {
   // Создать новую партию
   socket.on('create', ({ name, token, color, skin }, cb) => {
