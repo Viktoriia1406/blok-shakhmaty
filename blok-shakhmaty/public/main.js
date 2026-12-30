@@ -221,9 +221,10 @@ function renderAuth(err = '', canCreate = false) {
     <p class="sub">${t('tagline')}</p>
     ${seg('mode', [['login', t('login')], ['register', t('register')]], authMode)}
     <form class="group" id="af" autocomplete="on">
-      <label class="field"><span>${t('name')}</span><input id="an" name="username" autocomplete="username" maxlength="24" autocapitalize="words" value="${esc(ls.get('chess_last_name', ''))}"></label>
-      <label class="field"><span>${t('password')}</span><input id="ap" name="password" type="password" autocomplete="${authMode === 'register' ? 'new-password' : 'current-password'}" maxlength="100" placeholder="${authMode === 'register' ? t('pw_hint') : ''}"></label>
+      <label class="field"><input id="an" name="username" autocomplete="username" maxlength="24" autocapitalize="words" placeholder="${t('name')}" aria-label="${t('name')}" value="${esc(ls.get('chess_last_name', ''))}"></label>
+      <label class="field"><input id="ap" name="password" type="password" autocomplete="${authMode === 'register' ? 'new-password' : 'current-password'}" maxlength="100" placeholder="${t('password')}" aria-label="${t('password')}"></label>
     </form>
+    ${authMode === 'register' ? `<div class="hint">${t('pw_hint')}</div>` : ''}
     ${err ? `<div class="err">${esc(err)}</div>` : ''}
     <button class="btn" id="ago">${authMode === 'register' ? t('create_acc') : t('cont')}</button>
     ${canCreate ? `<button class="btn ghost" id="acr">${t('create_with')}</button>` : ''}
@@ -496,7 +497,7 @@ function friendSheet() {
   });
 }
 function codeSheet() {
-  sheet(`<h3>${t('by_code')}</h3><div class="group"><label class="field"><span>${t('code')}</span><input id="cc" maxlength="5" autocapitalize="characters" autocomplete="off" placeholder="ABCDE"></label></div>
+  sheet(`<h3>${t('by_code')}</h3><div class="group"><label class="field"><input id="cc" maxlength="5" autocapitalize="characters" autocomplete="off" placeholder="${t('code')}" aria-label="${t('code')}"></label></div>
     <button class="btn" data-go>${t('join')}</button>`, (w, close) => {
     const inp = w.querySelector('#cc'); setTimeout(() => inp.focus(), 250);
     w.querySelector('[data-go]').onclick = () => { const v = inp.value.trim().toUpperCase(); if (v.length !== 5) return; close(); joinOnline(v); };

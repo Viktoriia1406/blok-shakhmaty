@@ -36,7 +36,9 @@ h1,h2,h3{margin:0;letter-spacing:-.02em}
 .field:last-child{border-bottom:0}
 .field span{width:96px;flex:none;color:var(--text)}
 .field input{flex:1;border:0;outline:0;background:none;padding:14px 0;min-width:0}
-.field input::placeholder{color:var(--sub)}
+.field input::placeholder{color:var(--sub);transition:color .15s}
+.field input:focus::placeholder{color:transparent}
+.hint{color:var(--sub);font-size:13px;margin:-6px 4px 0}
 .row{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:12px 16px;min-height:60px;position:relative}
 .row+.row::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--sep)}
 .row:active:not(.static){background:var(--fill)}
