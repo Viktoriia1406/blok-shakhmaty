@@ -68,12 +68,71 @@ function pieceURL(type, color) {
   }
   return pieceCache[k];
 }
+const THEMES = {
+  sky: ['#e9f1ff', '#f2ecff', '#3b6ef5', '#7a95ff'],
+  mint: ['#e4f6ef', '#eaf4ff', '#13a37b', '#4cc9a0'],
+  peach: ['#fff0e7', '#fdeaf2', '#e2694f', '#f59a7c'],
+  lavender: ['#f0ebff', '#e8f0ff', '#7656ea', '#a08af7'],
+  sand: ['#f7f0e3', '#eef3e8', '#b0773a', '#d5a265'],
+  pearl: ['#f4f5f8', '#e7ecf3', '#4f6b8f', '#7f97b5'],
+};
+function applyTheme() {
+  const [b1, b2, a, a2] = THEMES[P.theme] || THEMES.sky, st = document.documentElement.style;
+  st.setProperty('--bg1', b1); st.setProperty('--bg2', b2); st.setProperty('--acc', a); st.setProperty('--acc2', a2);
+  document.querySelectorAll('meta[name=theme-color]').forEach(m => m.content = b1);
+}
+// ---------- Звук фигур: стук дерева о доску (синтез, без файлов) ----------
+let AC = null; const SND = {};
+function audio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } }
+  if (AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function woodBuffer(ctx, { hard = 1, tone = 1 } = {}) {
+  const sr = ctx.sampleRate, n = Math.floor(sr * 0.22), buf = ctx.createBuffer(1, n, sr), d = buf.getChannelData(0);
+  const modes = [[190 * tone, 0.55, 30], [430 * tone, 0.5, 45], [980 * tone, 0.35, 70], [1850 * tone, 0.25, 110], [3300 * tone, 0.12, 160]];
+  let seed = 7;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr; let v = 0;
+    for (const [f, a, dec] of modes) v += a * Math.sin(2 * Math.PI * f * t) * Math.exp(-dec * t);
+    seed = (seed * 16807) % 2147483647;
+    const noise = (seed / 2147483647 * 2 - 1) * Math.exp(-t * 900) * 0.9 * hard;
+    d[i] = (v * 0.55 + noise) * Math.min(1, t * sr / 12);
+  }
+  return buf;
+}
+function playBuf(buf, when = 0, gain = 0.9, rate = 1) {
+  const ctx = audio(); if (!ctx) return;
+  const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate;
+  const g = ctx.createGain(); g.gain.value = gain;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200;
+  src.connect(lp).connect(g).connect(ctx.destination); src.start(ctx.currentTime + when);
+}
+function sound(kind) {
+  if (P.sound === false) return;
+  const ctx = audio(); if (!ctx) return;
+  if (!SND.move) { SND.move = woodBuffer(ctx); SND.cap = woodBuffer(ctx, { hard: 1.4, tone: 1.12 }); SND.soft = woodBuffer(ctx, { hard: .5, tone: .9 }); }
+  const r = 0.96 + Math.random() * 0.08;
+  if (kind === 'capture') { playBuf(SND.soft, 0, .45, r * .95); playBuf(SND.cap, 0.06, 1, r); }
+  else if (kind === 'check') { playBuf(SND.move, 0, .9, r); playBuf(SND.cap, 0.09, .55, r * 1.25); }
+  else if (kind === 'end') { playBuf(SND.move, 0, .7, .9); playBuf(SND.move, .14, .7, 1.05); playBuf(SND.cap, .28, .8, 1.2); }
+  else if (kind === 'wrong') playBuf(SND.soft, 0, .6, .7);
+  else playBuf(SND.move, 0, .9, r);
+}
+function moveSound(mv, chess) {
+  if (!mv) return;
+  if (chess && (chess.isCheckmate() || chess.isDraw())) return sound('end');
+  if (chess && chess.inCheck()) return sound('check');
+  sound(mv.captured ? 'capture' : 'move');
+}
+document.addEventListener('pointerdown', () => { if (AC && AC.state === 'suspended') AC.resume(); }, { passive: true });
+
 const BOARDS = { slate: ['#e7eaf0', '#8c97aa'], green: ['#eeeed2', '#769656'], blue: ['#dee3e6', '#8ca2ad'], wood: ['#f0d9b5', '#b58863'] };
 
 // ---------- Аккаунт и прогресс ----------
 let AUTH = ls.get('chess_auth', null); // { token, name }
 const progKey = () => 'chess_prog:' + (AUTH ? AUTH.name.toLowerCase() : '_');
-const DEF_P = { lessons: {}, puzzles: {}, stats: { w: 0, d: 0, l: 0 }, board: 'slate' };
+const DEF_P = { lessons: {}, puzzles: {}, stats: { w: 0, d: 0, l: 0 }, board: 'slate', theme: 'sky', sound: true };
 let P = { ...DEF_P };
 function loadP() { const p = ls.get(progKey(), {}); P = { ...DEF_P, ...p, stats: { ...DEF_P.stats, ...(p.stats || {}) } }; }
 function mergeP(remote) {
@@ -83,6 +142,8 @@ function mergeP(remote) {
   const rs = remote.stats || {};
   P.stats = { w: Math.max(P.stats.w, rs.w || 0), d: Math.max(P.stats.d, rs.d || 0), l: Math.max(P.stats.l, rs.l || 0) };
   if (remote.board && BOARDS[remote.board]) P.board = remote.board;
+  if (remote.theme && THEMES[remote.theme]) P.theme = remote.theme;
+  if (typeof remote.sound === 'boolean') P.sound = remote.sound;
 }
 let syncT = null;
 function saveP() {
@@ -91,6 +152,7 @@ function saveP() {
   syncT = setTimeout(() => { if (AUTH) api('/api/progress', { token: AUTH.token, progress: P }).catch(() => {}); }, 800);
 }
 function applyBoard() {
+  applyTheme();
   const [l, d] = BOARDS[P.board] || BOARDS.slate;
   document.documentElement.style.setProperty('--sq-l', l);
   document.documentElement.style.setProperty('--sq-d', d);
@@ -216,7 +278,7 @@ function render() {
 let authMode = 'login';
 function renderAuth(err = '', canCreate = false) {
   app.innerHTML = `<div class="auth">
-    <div class="logo"><img src="${pieceURL('n', document.documentElement.matches && matchMedia('(prefers-color-scheme: dark)').matches ? 'b' : 'w')}" alt=""></div>
+    <div class="logo"><img src="${pieceURL('n', 'w')}" alt=""></div>
     <h1>${t('app')}</h1>
     <p class="sub">${t('tagline')}</p>
     ${seg('mode', [['login', t('login')], ['register', t('register')]], authMode)}
@@ -247,7 +309,6 @@ function renderAuth(err = '', canCreate = false) {
   $('#ago').onclick = () => submit(authMode);
   $('#af').onsubmit = e => { e.preventDefault(); submit(authMode); };
   const cr = $('#acr'); if (cr) cr.onclick = () => submit('register');
-  (ls.get('chess_last_name', '') ? $('#ap') : $('#an')).focus({ preventScroll: true });
 }
 function afterLogin() {
   const code = pendingJoin; pendingJoin = null;
@@ -317,6 +378,9 @@ function tabProfile() {
       <div class="row static"><span class="row-t"><b>${t('tab_puzzles')}</b></span><span class="val">${pz} ${t('of')} ${PUZZLES.length}</span></div>
     </div>
     <p class="foot">${t('sync_note')}</p>
+    <h2 class="sec">${t('background')}</h2>
+    <div class="themes">${Object.entries(THEMES).map(([id, [b1, b2, a]]) => `<button class="bopt ${P.theme === id ? 'on' : ''}" data-theme="${id}"><span class="mini th" style="--l:${b1};--d:${b2};--a:${a}"></span>${t('th_' + id)}</button>`).join('')}</div>
+    <div class="group"><div class="row static"><span class="row-t"><b>${t('sounds')}</b><small>${t('sounds_sub')}</small></span><button class="tog ${P.sound !== false ? 'on' : ''}" data-act="sound"></button></div></div>
     <h2 class="sec">${t('board')}</h2>
     <div class="boards">${Object.entries(BOARDS).map(([id, [l, d]]) => `<button class="bopt ${P.board === id ? 'on' : ''}" data-board="${id}"><span class="mini" style="--l:${l};--d:${d}"></span>${t('b_' + id)}</button>`).join('')}</div>
     <h2 class="sec">${t('language')}</h2>
@@ -339,6 +403,8 @@ function bindTab(tab) {
   if (tab === 'profile') {
     on('[data-board]', b => { P.board = b.dataset.board; saveP(); applyBoard(); render(); });
     on('[data-lang]', b => setLang(b.dataset.lang));
+    on('[data-theme]', b => { P.theme = b.dataset.theme; saveP(); applyTheme(); render(); });
+    on('[data-act=sound]', () => { P.sound = P.sound === false; saveP(); if (P.sound) sound('move'); render(); });
     on('[data-act=logout]', async () => {
       if (!(await confirmSheet(t('logout_q'), t('logout'), true))) return;
       api('/api/logout', { token: AUTH.token }).catch(() => {});
@@ -442,13 +508,15 @@ function renderBotGame() {
     const mv = await botMove(c.fen(), g.level);
     if (view !== g) return;
     busy = false;
-    if (mv) c.move(mv);
+    let made = null; if (mv) made = c.move(mv);
+    moveSound(made, c);
     save(); sync();
     const r = resultOf(c); if (r) finish(r);
   }
   function userMove(from, to, promotion) {
     if (busy || g.over) return;
-    try { c.move({ from, to, promotion }); } catch { return; }
+    let made; try { made = c.move({ from, to, promotion }); } catch { return; }
+    moveSound(made, c);
     save(); sync();
     const r = resultOf(c); if (r) return finish(r);
     botTurn();
@@ -475,7 +543,9 @@ const PID = ls.get('chess_pid', null) || (() => { const v = Array.from(crypto.ge
 function sock() {
   if (socket) return socket;
   socket = io();
-  socket.on('state', s => { if (!onl || s.code !== onl.code) return; onl.s = s; if (view.name === 'online') onlineUpdate(); });
+  socket.on('state', s => { if (!onl || s.code !== onl.code) return;
+    if (onl.s && s.moves.length === onl.s.moves.length + 1 && s.lastMove) { const c0 = new Chess(onl.s.fen); try { const mv = c0.move({ from: s.lastMove.from, to: s.lastMove.to, promotion: 'q' }); if (!onl.localMove || onl.localMove !== s.lastMove.from + s.lastMove.to) moveSound(mv, new Chess(s.fen)); } catch {} }
+    onl.localMove = null; onl.s = s; if (view.name === 'online') onlineUpdate(); });
   socket.on('swapped', () => { if (onl) { onl.seat = onl.seat === 'w' ? 'b' : onl.seat === 'b' ? 'w' : null; onl.recorded = false; onl.orient = onl.seat || 'w'; } });
   socket.on('connect', () => { if (onl) socket.emit('join', { code: onl.code, name: AUTH.name, token: PID }, () => {}); $('#net') && ($('#net').hidden = true); });
   socket.on('disconnect', () => { const n = $('#net'); if (n) n.hidden = false; });
@@ -523,6 +593,7 @@ function renderOnline() {
   onl.board = new Board($('#bd'), { fen: new Chess().fen(), orient: onl.orient, mine: 'none', last: null, onMove: (f, to, pr) => {
     const c = new Chess(onl.s.fen); try { c.move({ from: f, to, promotion: pr }); } catch { return; }
     onl.board.set({ fen: c.fen(), mine: 'none', last: { from: f, to } });
+    moveSound(c.history({ verbose: true }).pop(), c); onl.localMove = f + to;
     socket.emit('move', { from: f, to, promotion: pr }, r => { if (r && r.error) { toast(srv(r.error)); onlineUpdate(); } });
   } });
   app.querySelector('[data-back]').onclick = () => { onl = null; try { sessionStorage.removeItem('chess_room'); } catch {} go({ name: 'tabs', tab: 'play' }); };
@@ -619,10 +690,11 @@ function puzzlePrompt(goal, turn) {
 function solveOn(el, ex, onOk) {
   const c = new Chess(ex.fen);
   const b = new Board(el, { fen: ex.fen, orient: c.turn(), mine: c.turn(), last: null, onMove: (from, to, promotion) => {
-    const g = new Chess(ex.fen); const mv = g.move({ from, to, promotion });
+    const g = new Chess(ex.fen); const mv = g.move({ from, to, promotion }); moveSound(mv, g);
     b.set({ fen: g.fen(), last: { from, to }, mine: 'none' });
     if (goalMet(ex.goal, mv, g) || (ex.alt && goalMet(ex.alt, mv, g))) { haptic(); onOk(); }
     else {
+      setTimeout(() => sound('wrong'), 250);
       $('#fb').innerHTML = `<div class="bad">${t('wrong')}</div>`;
       el.classList.add('shake'); setTimeout(() => { el.classList.remove('shake'); b.set({ fen: ex.fen, last: null, mine: c.turn() }); }, 700);
     }
