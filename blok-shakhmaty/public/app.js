@@ -25,7 +25,7 @@ const DEF = () => ({
   onboarded:false, name:'', level:1, animalsOnly:false,
   costume:'cat', acc:'', tool:'', shirt:'',
   owned:{ costumes:['cat','blackcat'], shirts:[''], acc:[], tools:[] },
-  pieces:{}, done:{}, diamonds:40, music:true, musicVol:0.5, trophies:0, beaten:{},
+  pieces:{}, done:{}, diamonds:40, music:false, musicVol:0.5, trophies:0, beaten:{},
   xpLevel:1, xpBar:0, xpTotal:0, potionUntil:0, potions:1,
   streak:{ last:'', count:0 }, activities:0, planeLevel:0,
   pieceSet:'blocky', board:'grass', blocks:{}, hasWorld:false, world:{},
@@ -71,7 +71,12 @@ const app = $('#app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const rnd = a => a[Math.floor(Math.random() * a.length)];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-function toast(msg, ms = 2400) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); }
+const SRV = /*SRV*/{};
+const LANGS = [['ru', 'Русский'], ['uk', 'Українська'], ['es', 'Español'], ['en-US', 'English (US)'], ['en-GB', 'English (UK)'], ['fr', 'Français']];
+const curLang = () => window.__LANG || 'ru';
+const langPicker = () => `<div class="langs">${LANGS.map(([id, n]) => `<button class="${curLang() === id ? 'on' : ''}" data-act="lang" data-v="${id}">${n}</button>`).join('')}</div>`;
+function setLang(v) { if (v === curLang()) return; try { localStorage.setItem('blockchess_lang', v); } catch (e) {} location.reload(); }
+function toast(msg, ms = 2400) { const t = $('#toast'); t.textContent = SRV[msg] || msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); }
 const vib = (ms = 12) => navigator.vibrate && navigator.vibrate(ms);
 const myAvatar = () => ART.avatarURL(S.costume, S.acc, S.tool, S.shirt);
 // Аватар + питомец рядом
@@ -289,6 +294,7 @@ function renderOnboarding() {
   acts = {};
   if (onb.step === 'who') {
     app.innerHTML = `<div class="wrap full center">
+      ${langPicker()}
       <div class="hero-board mt2">${heroBoard()}</div>
       <div class="logo" style="margin-top:18px;font-size:30px">Блок-Шахматы</div>
       <h2 class="mt2">Кто играет?</h2>
@@ -298,6 +304,7 @@ function renderOnboarding() {
         return others.length ? `<div class="label mt2">Уже играли? Продолжить как:</div><div class="bots">${others.map(p => `<div class="bot" data-act="cont" data-id="${p.id}">
           ${avHTML({ costume: p.st.costume, acc: p.st.acc, tool: p.st.tool, shirt: p.st.shirt, pet: p.st.pet }, 50)}
           <div class="info" style="text-align:left"><b>${esc(p.st.name)}</b><div class="muted" style="font-size:13px">⭐ Ур. ${p.st.xpLevel || 1} · 💎 ${p.st.diamonds || 0}</div></div><div style="font-size:22px">›</div></div>`).join('')}</div>` : ''; })()}</div>`;
+    acts.lang = d => setLang(d.v);
     acts.who = d => { onb.adult = d.a === '1'; onb.step = 0; render(); };
     acts.cont = d => switchTo(d.id);
     return;
@@ -396,7 +403,6 @@ function hud() {
       <div class="stat">🏆 ${S.trophies}</div>
       <div class="grow"></div>
       ${left ? `<div class="potion" id="ptimer">🧪 ×3 ${fmt(left)}</div>` : ''}
-      <button class="btn small white" data-act="music" style="padding:4px 8px;font-size:18px">${S.music ? '🎵' : '🔇'}</button>
     </div>
     <div class="xpbar"><span class="lvl">Ур. ${S.xpLevel}</span><div class="bar"><i style="width:${S.xpBar / XP_PER_LEVEL * 100}%"></i></div><small class="muted">${S.xpBar}/${XP_PER_LEVEL}</small></div></div>`;
 }
@@ -616,6 +622,7 @@ function tabMe() {
   acts.set = d => { S[d.k] = d.v; save(); render(); };
   acts.logout = () => { save(); go('profiles'); };
   acts.theme = d => { S.theme = d.v; save(); render(); };
+  acts.lang = d => setLang(d.v);
   acts.music = () => { S.music = !S.music; save(); S.music ? startMusic() : stopMusic(); render(); };
   acts.ui = d => {
     if (d.v === S.ui) return;
@@ -649,8 +656,8 @@ function tabMe() {
     <div class="card mt switch"><div><b>🎂 Мой день рождения</b><div class="muted" style="font-size:13px">В этот день игра подарит 💎 ${ADV.BIRTHDAY_GIFT} и колпак</div></div>
       <div style="display:flex;gap:4px"><select id="bdD" class="inp" style="padding:8px;width:64px">${['', ...Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'))].map(v => `<option ${S.birthday.slice(3) === v ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <select id="bdM" class="inp" style="padding:8px;width:92px">${['', 'янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'].map((m, i) => `<option value="${i ? String(i).padStart(2, '0') : ''}" ${S.birthday.slice(0, 2) === String(i).padStart(2, '0') ? 'selected' : ''}>${m}</option>`).join('')}</select></div></div>
-    <div class="card switch"><div><b>🎵 Спокойная музыка</b><div class="muted" style="font-size:13px">Громкость</div></div>
-      <input type="range" id="mvol" min="0" max="100" value="${Math.round(S.musicVol * 100)}" style="width:120px"><button class="tog ${S.music ? 'on' : ''}" data-act="music"></button></div>
+    <div class="label">🌐 Язык</div>
+    ${langPicker()}
     <div class="label">Цвет приложения</div>
     <div class="opts">${Object.entries(THEMES).map(([id, t]) => `<div class="opt ${(S.theme || (S.ui === 'classic' ? 'wood' : 'ocean')) === id ? 'on' : ''}" data-act="theme" data-v="${id}">
       <div style="height:34px;border-radius:12px;margin-bottom:6px;background:radial-gradient(circle at 30% 30%,${t.b1},transparent 70%),radial-gradient(circle at 80% 70%,${t.b2},transparent 70%),${t.base};box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)"></div>${t.name}</div>`).join('')}</div>
@@ -672,8 +679,6 @@ acts.lvl = null;
 document.addEventListener('input', e => { if (e.target.id === 'mvol') { S.musicVol = e.target.value / 100; setMusicVolume(S.musicVol); save(); } });
 // Музыка начинает играть после первого нажатия (так требуют браузеры)
 setMusicVolume(S.musicVol);
-document.addEventListener('pointerdown', () => { if (S.music && !isPlaying()) startMusic(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopMusic(); else if (S.music && S.onboarded) startMusic(); });
 document.addEventListener('change', e => {
   if (e.target.id === 'bdD' || e.target.id === 'bdM') {
     const d = $('#bdD').value, m = $('#bdM').value;
