@@ -2,17 +2,19 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>Блок-Шахматы</title>
-<meta name="theme-color" content="#58cc02">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Шахматы</title>
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Chess">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Press+Start+2P&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/main.css">
 </head>
 <body>
 <div id="app"></div>
@@ -24,17 +26,12 @@
   var L = null; try { L = localStorage.getItem('blockchess_lang'); } catch (e) {}
   var ok = { 'ru': 1, 'uk': 1, 'es': 1, 'en-US': 1, 'en-GB': 1, 'fr': 1 };
   if (!ok[L]) {
-    var old = false; try { old = !!(localStorage.getItem('blockchess_profiles') || localStorage.getItem('blockchess_v1')); } catch (e) {}
     var n = (navigator.language || 'ru').toLowerCase();
-    L = old ? 'ru' : n.indexOf('uk') === 0 ? 'uk' : n.indexOf('es') === 0 || n.indexOf('ca') === 0 ? 'es' : n.indexOf('fr') === 0 ? 'fr' : n === 'en-gb' ? 'en-GB' : n.indexOf('en') === 0 ? 'en-US' : 'ru';
+    L = n.indexOf('uk') === 0 ? 'uk' : n.indexOf('es') === 0 || n.indexOf('ca') === 0 ? 'es' : n.indexOf('fr') === 0 ? 'fr' : n === 'en-gb' ? 'en-GB' : n.indexOf('en') === 0 ? 'en-US' : 'ru';
   }
   window.__LANG = L; document.documentElement.lang = L;
-  var T = { 'uk': 'Блок-Шахи', 'es': 'Ajedrez de Bloques', 'en-US': 'Block Chess', 'en-GB': 'Block Chess', 'fr': 'Échecs Blocs' };
-  if (T[L]) document.title = T[L];
-  var s = document.createElement('script'); s.type = 'module';
-  s.src = L === 'ru' ? '/app.js' : '/i18n-' + L + '-app.js';
-  document.body.appendChild(s);
 })();
 </script>
+<script type="module" src="/main.js"></script>
 </body>
 </html>
