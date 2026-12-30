@@ -198,8 +198,9 @@ app.post('/api/auth', (req, res) => {
   if (pw.length < 4 || pw.length > 100) return res.json({ error: 'pw_short' });
   const k = accKey(n);
   let u = ACC.users[k];
-  if (mode === 'register') {
-    if (u) return res.json({ error: 'name_taken' });
+  if (mode === 'register' && u) return res.json({ error: 'name_taken' });
+  if (!u) {
+    // Нет такого аккаунта (новый игрок или сервер был перезапущен) — создаём его с этим паролем
     const salt = crypto.randomBytes(16).toString('hex');
     u = ACC.users[k] = { name: n, salt, hash: hashPw(pw, salt), created: Date.now(), progress: cleanProgress(progress) || {} };
   } else {
