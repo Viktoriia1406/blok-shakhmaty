@@ -40,6 +40,9 @@ const ICONS = {
   play: '<path d="M8 21h8M9 17h6l1 4H8zM10 17c0-3-2-4-2-7a4 4 0 0 1 8 0c0 3-2 4-2 7"/><circle cx="12" cy="5" r="2"/>',
   learn: '<path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5c0-.8-.7-1.5-1.5-1.5H13v16h5.5c.8 0 1.5-.7 1.5-1.5z"/>',
   puzzles: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><path d="M13 16.5h7M16.5 13v7"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  dots: '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
   moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   shop: '<path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
@@ -104,7 +107,7 @@ function applyTheme() {
 let AC = null; const SND = {};
 function audio() {
   if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } }
-  if (AC.state === 'suspended') AC.resume();
+  if (AC.state !== 'running') AC.resume();
   return AC;
 }
 function woodBuffer(ctx, { hard = 1, tone = 1 } = {}) {
@@ -144,14 +147,22 @@ function moveSound(mv, chess) {
   if (chess && chess.inCheck()) return sound('check');
   sound(mv.captured ? 'capture' : 'move');
 }
-document.addEventListener('pointerdown', () => { if (AC && AC.state === 'suspended') AC.resume(); }, { passive: true });
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+let audioUnlocked = false;
+function unlockAudio() {
+  const ctx = audio(); if (!ctx) return;
+  if (ctx.state !== 'running') ctx.resume();
+  if (!audioUnlocked) { const b = ctx.createBuffer(1, 1, 22050), src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start(0); audioUnlocked = true; }
+}
+['touchstart', 'touchend', 'pointerdown', 'click'].forEach(ev => document.addEventListener(ev, unlockAudio, { passive: true }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && AC && AC.state !== 'running') AC.resume(); });
 
 const BOARDS = { slate: ['#e7eaf0', '#8c97aa'], green: ['#eeeed2', '#769656'], blue: ['#dee3e6', '#8ca2ad'], wood: ['#f0d9b5', '#b58863'], marble: ['#f3f1ee', '#b9b2a8'], lilac: ['#efeafc', '#a99bd6'], mint: ['#e8f5ee', '#7fb69a'], coral: ['#fdeee8', '#e3a08c'] };
 
 // ---------- Аккаунт и прогресс ----------
 let AUTH = ls.get('chess_auth', null); // { token, name }
 const progKey = () => 'chess_prog:' + (AUTH ? AUTH.name.toLowerCase() : '_');
-const DEF_P = { lessons: {}, puzzles: {}, fast: {}, missions: {}, owned: {}, botWins: {}, coins: 30, stats: { w: 0, d: 0, l: 0 }, board: 'slate', theme: 'sky', sound: true, pieces: 'classic', snow: true, dance: true };
+const DEF_P = { friends: [], lessons: {}, puzzles: {}, fast: {}, missions: {}, owned: {}, botWins: {}, coins: 30, stats: { w: 0, d: 0, l: 0 }, board: 'slate', theme: 'sky', sound: true, pieces: 'classic', snow: true, dance: true };
 let P = { ...DEF_P };
 function loadP() { const p = ls.get(progKey(), {}); P = { ...DEF_P, ...p, stats: { ...DEF_P.stats, ...(p.stats || {}) } }; for (const k of ['fast', 'missions', 'owned', 'botWins']) P[k] = { ...(p[k] || {}) }; }
 function mergeP(remote) {
@@ -171,6 +182,8 @@ function mergeP(remote) {
   else if (typeof remote.coins === 'number') P.coins = Math.max(P.coins || 0, remote.coins);
   if (typeof remote.dance === 'boolean') P.dance = remote.dance;
   if (typeof remote.dark === 'boolean') P.dark = remote.dark;
+  for (const k of ['snowSize', 'snowAmt']) if (remote[k]) P[k] = remote[k];
+  P.friends = [...new Set([...(P.friends || []), ...(remote.friends || [])])];
 }
 let syncT = null;
 function saveP() {
@@ -416,6 +429,7 @@ function renderAuth(err = '', canCreate = false) {
   const cr = $('#acr'); if (cr) cr.onclick = () => submit('register');
 }
 function afterLogin() {
+  sock(); if (socket.connected) socket.emit('iam', { token: AUTH.token });
   const code = pendingJoin; pendingJoin = null;
   if (code) return joinOnline(code);
   if (!P.myLevel) return go({ name: 'level', first: true });
@@ -439,6 +453,14 @@ function renderLevel() {
   });
 }
 
+function updateBadge() {
+  const b = document.querySelector('.tabbar [data-tab=play]'); if (!b) return;
+  let el = b.querySelector('.badge');
+  if (!INV.length) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('i'); el.className = 'badge'; b.appendChild(el); }
+  el.textContent = INV.length;
+}
+
 // ---------- Вкладки ----------
 function renderTabs() {
   const tab = view.tab;
@@ -447,6 +469,7 @@ function renderTabs() {
   app.innerHTML = `<div class="page"><div class="topbar"><button class="modebtn" data-act="darkmode" aria-label="theme">${icon(P.dark ? 'moon' : 'sun')}</button></div>${body}</div>
   <nav class="tabbar">${['play', 'learn', 'shop', 'profile'].map(k => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${icon(k)}<span>${t('tab_' + k)}</span></button>`).join('')}</nav>`;
   app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go({ name: 'tabs', tab: b.dataset.tab }));
+  updateBadge();
   bindTab(tab);
 }
 const row = (ic, title, sub, act, right = icon('chev', 'muted')) =>
@@ -463,6 +486,10 @@ function tabPlay() {
       ${row('link', t('vs_friend'), t('vs_friend_sub'), 'friend')}
       ${row('hash', t('by_code'), t('by_code_sub'), 'code')}
     </div>
+    ${INV.length ? `<h2 class="sec">${t('invites')}</h2><div class="group">${INV.map(i => `<div class="row static inv"><span class="avatar sm">${esc(i.from.slice(0, 1).toUpperCase())}</span><span class="row-t"><b>${esc(i.from)}</b><small>${t('inv_wants')}</small></span><button class="pill ok" data-inv-yes="${i.id}">${t('play_btn')}</button><button class="pill" data-inv-no="${i.id}">${icon('x')}</button></div>`).join('')}</div>` : ''}
+    <h2 class="sec">${t('friends')}</h2>
+    <div class="group">${(P.friends || []).map(n => `<div class="row static"><span class="avatar sm">${esc(n.slice(0, 1).toUpperCase())}<i class="odot ${FST[n] ? 'on' : ''}" data-odot="${esc(n)}"></i></span><span class="row-t"><b>${esc(n)}</b><small data-ost="${esc(n)}">${FST[n] ? t('online') : t('offline')}</small></span><button class="pill ok" data-invite="${esc(n)}">${t('invite_btn')}</button><button class="pill" data-fmenu="${esc(n)}">${icon('dots')}</button></div>`).join('')}
+      <button class="row" data-act="addfriend"><span class="row-ic">${icon('plus')}</span><span class="row-t"><b>${t('add_friend')}</b><small>${t('add_friend_sub')}</small></span>${icon('chev', 'muted')}</button></div>
     <h2 class="sec">${t('stats')}</h2>
     <div class="stats">
       <div><b>${total}</b><small>${t('games')}</small></div>
@@ -529,7 +556,9 @@ function tabProfile() {
     <div class="themes">${Object.entries(THEMES).map(([id, [b1, b2, a]]) => `<button class="bopt ${P.theme === id ? 'on' : ''}" data-theme="${id}"><span class="mini th" style="--l:${b1};--d:${b2};--a:${a}"></span>${t('th_' + id)}</button>`).join('')}</div>
     <div class="group"><div class="row static"><span class="row-t"><b>${t('sounds')}</b><small>${t('sounds_sub')}</small></span><button class="tog ${P.sound !== false ? 'on' : ''}" data-act="sound"></button></div>
       <div class="row static"><span class="row-t"><b>${t('dance')}</b><small>${t('dance_sub')}</small></span><button class="tog ${P.dance !== false ? 'on' : ''}" data-act="dance"></button></div>
-      <div class="row static"><span class="row-t"><b>${t('snow')}</b><small>${t('snow_sub')}</small></span><button class="tog ${P.snow !== false ? 'on' : ''}" data-act="snow"></button></div></div>
+      <div class="row static"><span class="row-t"><b>${t('snow')}</b><small>${t('snow_sub')}</small></span><button class="tog ${P.snow !== false ? 'on' : ''}" data-act="snow"></button></div>
+      ${P.snow !== false ? `<div class="row static sl"><span class="row-t"><b>${t('snow_size')}</b></span><input type="range" min="1" max="5" step="1" value="${P.snowSize || 2}" data-snow="snowSize"></div>
+      <div class="row static sl"><span class="row-t"><b>${t('snow_amt')}</b></span><input type="range" min="1" max="5" step="1" value="${P.snowAmt || 2}" data-snow="snowAmt"></div>` : ''}</div>
     <h2 class="sec">${t('language')}</h2>
     <div class="group">${LANGS.map(([id, n]) => `<button class="row" data-lang="${id}"><span class="row-t"><b>${n}</b></span>${LANG === id ? icon('check', 'acc') : ''}</button>`).join('')}</div>
     <div class="group"><button class="row danger" data-act="logout"><span class="row-t"><b>${t('logout')}</b></span></button></div>`;
@@ -541,6 +570,12 @@ function bindTab(tab) {
     on('[data-act=mylevel]', () => go({ name: 'level' }));
     on('[data-act=friend]', () => friendSheet());
     on('[data-act=code]', () => codeSheet());
+    on('[data-act=addfriend]', () => addFriendSheet());
+    on('[data-invite]', b => inviteFriend(b.dataset.invite));
+    on('[data-fmenu]', b => friendMenu(b.dataset.fmenu));
+    on('[data-inv-yes]', b => answerInvite(b.dataset.invYes, true));
+    on('[data-inv-no]', b => answerInvite(b.dataset.invNo, false));
+    refreshFriends();
     on('[data-act=resume]', () => { const s = ls.get(progKey() + ':bot'); go({ name: 'bot', ...s }); });
   }
   on('.coins', () => go({ name: 'tabs', tab: 'shop' }));
@@ -566,6 +601,7 @@ function bindTab(tab) {
     on('[data-act=mylevel]', () => go({ name: 'level' }));
     on('[data-theme]', b => { P.theme = b.dataset.theme; saveP(); applyTheme(); render(); });
     on('[data-act=dance]', () => { P.dance = P.dance === false; saveP(); render(); });
+    app.querySelectorAll('[data-snow]').forEach(r => r.oninput = () => { P[r.dataset.snow] = +r.value; saveP(); applySnow(); });
     on('[data-act=snow]', () => { P.snow = P.snow === false; saveP(); applySnow(); render(); });
     on('[data-act=sound]', () => { P.sound = P.sound === false; saveP(); if (P.sound) sound('move'); render(); });
     on('[data-act=logout]', async () => {
@@ -705,7 +741,7 @@ function renderBotGame() {
 }
 
 // ---------- Игра с другом ----------
-let socket = null, onl = null, pendingJoin = null;
+let socket = null, onl = null, pendingJoin = null, INV = [], FST = {};
 const PID = ls.get('chess_pid', null) || (() => { const v = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); ls.set('chess_pid', v); return v; })();
 function sock() {
   if (socket) return socket;
@@ -714,9 +750,60 @@ function sock() {
     if (onl.s && s.moves.length === onl.s.moves.length + 1 && s.lastMove) { const c0 = new Chess(onl.s.fen); try { const mv = c0.move({ from: s.lastMove.from, to: s.lastMove.to, promotion: 'q' }); if (!onl.localMove || onl.localMove !== s.lastMove.from + s.lastMove.to) moveSound(mv, new Chess(s.fen)); } catch {} }
     onl.localMove = null; onl.s = s; if (view.name === 'online') onlineUpdate(); });
   socket.on('swapped', () => { if (onl) { onl.seat = onl.seat === 'w' ? 'b' : onl.seat === 'b' ? 'w' : null; onl.recorded = false; onl.orient = onl.seat || 'w'; } });
-  socket.on('connect', () => { if (onl) socket.emit('join', { code: onl.code, name: AUTH.name, token: PID }, () => {}); $('#net') && ($('#net').hidden = true); });
+  socket.on('connect', () => { if (AUTH) socket.emit('iam', { token: AUTH.token }); if (onl) socket.emit('join', { code: onl.code, name: AUTH.name, token: PID }, () => {}); $('#net') && ($('#net').hidden = true); });
   socket.on('disconnect', () => { const n = $('#net'); if (n) n.hidden = false; });
+  socket.on('invites', list => {
+    const fresh = list.filter(i => !INV.some(j => j.id === i.id));
+    INV = list; updateBadge();
+    if (fresh.length) { sound('check'); toast(t('inv_from').replace('{n}', fresh[0].from)); }
+    if (view.name === 'tabs' && view.tab === 'play') render();
+  });
+  socket.on('inviteStart', ({ code, name }) => { toast(t('inv_accepted').replace('{n}', name)); if (onl) return; joinOnline(code); });
+  socket.on('inviteDeclined', ({ name }) => toast(t('inv_declined').replace('{n}', name)));
   return socket;
+}
+function refreshFriends() {
+  if (!P.friends || !P.friends.length) return;
+  sock().emit('friendsStatus', { names: P.friends }, st => {
+    FST = st || {};
+    document.querySelectorAll('[data-odot]').forEach(el => el.classList.toggle('on', !!FST[el.dataset.odot]));
+    document.querySelectorAll('[data-ost]').forEach(el => el.textContent = FST[el.dataset.ost] ? t('online') : t('offline'));
+  });
+}
+function addFriendSheet() {
+  sheet(`<h3>${t('add_friend')}</h3><p class="muted center">${t('add_friend_sub')}</p>
+    <div class="group"><label class="field"><input id="fn" maxlength="24" placeholder="${t('friend_name')}" aria-label="${t('friend_name')}" autocapitalize="words"></label></div>
+    <div class="err" id="fe"></div><button class="btn" data-go>${t('add')}</button>`, (w, close) => {
+    const inp = w.querySelector('#fn'); setTimeout(() => inp.focus(), 250);
+    w.querySelector('[data-go]').onclick = () => {
+      const name = inp.value.trim(); if (!name) return;
+      sock().emit('friendCheck', { name }, r => {
+        if (r.error) { w.querySelector('#fe').textContent = r.error === 'self' ? t('f_self') : t('f_nouser'); sound('wrong'); return; }
+        if (!P.friends.includes(r.name)) P.friends.push(r.name);
+        saveP(); close(); sound('move'); toast(t('f_added').replace('{n}', r.name)); render();
+      });
+    };
+  });
+}
+function inviteFriend(name) {
+  sock().emit('invite', { to: name, pid: PID }, r => {
+    if (r.error) { sound('wrong'); return toast(r.error === 'offline' ? t('f_offline').replace('{n}', name) : t('f_nouser')); }
+    sound('move'); toast(t('inv_sent').replace('{n}', name));
+  });
+}
+function friendMenu(name) {
+  sheet(`<h3>${esc(name)}</h3><button class="btn" data-i>${t('invite_btn')}</button><button class="btn danger" data-r>${t('f_remove')}</button><button class="btn ghost" data-c>${t('cancel')}</button>`, (w, close) => {
+    w.querySelector('[data-i]').onclick = () => { close(); inviteFriend(name); };
+    w.querySelector('[data-r]').onclick = () => { close(); P.friends = P.friends.filter(n => n !== name); saveP(); render(); };
+    w.querySelector('[data-c]').onclick = close;
+  });
+}
+function answerInvite(id, accept) {
+  const inv = INV.find(i => i.id === id);
+  sock().emit('inviteAnswer', { id, accept, pid: PID }, r => {
+    if (r.error) return toast(t('inv_gone'));
+    if (accept) { if (inv && !P.friends.includes(inv.from)) { P.friends.push(inv.from); saveP(); } joinOnline(r.code); }
+  });
 }
 function friendSheet() {
   const st = { color: 'r' };
@@ -754,7 +841,7 @@ function startOnline(code, seat) {
 const linkFor = code => `${location.origin}/?g=${code}`;
 function renderOnline() {
   document.body.classList.remove('steel');
-  app.innerHTML = gameShell(t('vs_friend'), '<div id="top"></div>', '<div id="bot"></div>',
+  app.innerHTML = gameShell(t('online_game'), '<div id="top"></div>', '<div id="bot"></div>',
     `<button class="tool" data-draw>${icon('half')}<span>${t('offer_draw')}</span></button>
      <button class="tool" data-flip>${icon('flip')}<span>${t('flip')}</span></button>
      <button class="tool" data-resign>${icon('flag')}<span>${t('resign')}</span></button>`) + `<div id="net" class="net" hidden>${t('reconnect')}</div><div id="ov"></div>`;
@@ -925,15 +1012,17 @@ function renderPuzzle() {
 let snow = null;
 function applySnow() {
   const on = P.snow !== false;
-  if (!on) { if (snow) { cancelAnimationFrame(snow.raf); snow.cv.remove(); snow = null; } return; }
-  if (snow) return;
+  const key = (P.snowSize || 2) + ':' + (P.snowAmt || 2);
+  if (snow && (!on || snow.key !== key)) { cancelAnimationFrame(snow.raf); snow.cv.remove(); snow = null; }
+  if (!on || snow) return;
+  const SZ = [0, .6, 1, 1.6, 2.3, 3.2][P.snowSize || 2], AM = [0, .5, 1, 1.8, 2.8, 4][P.snowAmt || 2];
   const cv = document.createElement('canvas'); cv.className = 'snow'; document.body.appendChild(cv);
   const ctx = cv.getContext('2d'); const dpr = Math.min(2, window.devicePixelRatio || 1);
   let W = 0, H = 0;
   const size = () => { W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
   size(); addEventListener('resize', size);
-  const N = Math.round(Math.min(45, Math.max(22, innerWidth * innerHeight / 22000)));
-  const flakes = Array.from({ length: N }, () => ({ x: Math.random() * W, y: Math.random() * H, r: .8 + Math.random() * 1.5, v: 10 + Math.random() * 16, ph: Math.random() * 6.28, sw: 6 + Math.random() * 12, a: .55 + Math.random() * .4 }));
+  const N = Math.round(Math.min(45, Math.max(22, innerWidth * innerHeight / 22000)) * AM);
+  const flakes = Array.from({ length: N }, () => ({ x: Math.random() * W, y: Math.random() * H, r: (.8 + Math.random() * 1.5) * SZ, v: (10 + Math.random() * 16) * (.8 + SZ * .25), ph: Math.random() * 6.28, sw: 6 + Math.random() * 12, a: .55 + Math.random() * .4 }));
   let last = performance.now();
   const tick = now => {
     const dt = Math.min(.05, (now - last) / 1000); last = now;
@@ -948,7 +1037,7 @@ function applySnow() {
     }
     snow.raf = requestAnimationFrame(tick);
   };
-  snow = { cv, raf: requestAnimationFrame(tick) };
+  snow = { cv, key, raf: requestAnimationFrame(tick) };
 }
 
 // ---------- Старт ----------

@@ -306,3 +306,21 @@ body.dark:not(.steel) .reward,body.dark:not(.steel) .price{color:#f2c14e}
 body.dark:not(.steel) .pdot{border-color:#c7c7cc}
 body.dark:not(.steel) .navbtn{color:var(--acc2)}
 body.dark:not(.steel) .cointoast{background:rgb(40 42 52 / .9);color:#fff;border-color:rgb(255 255 255 / .12)}
+
+.badge{position:absolute;top:0;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#ff3b30;color:#fff;font-size:11px;font-weight:700;font-style:normal;display:grid;place-items:center;box-shadow:0 0 0 2px rgb(255 255 255 / .9);animation:pop .4s var(--spring)}
+.tabbar button{position:relative}
+@keyframes pop{from{transform:scale(0)}to{transform:scale(1)}}
+.avatar.sm{width:40px;height:40px;font-size:17px;position:relative;flex:none}
+.odot{position:absolute;right:-1px;bottom:-1px;width:12px;height:12px;border-radius:50%;background:#b4b4bb;border:2px solid #fff}
+.odot.on{background:var(--ok)}
+.pill{flex:none;height:34px;min-width:34px;padding:0 12px;border-radius:999px;display:grid;place-items:center;font-weight:600;font-size:14px;background:rgb(120 120 135 / .12);color:var(--text);transition:transform .3s var(--spring)}
+.pill:active{transform:scale(.9)}
+.pill.ok{background:linear-gradient(180deg,var(--acc2),var(--acc));color:#fff}
+.pill .ic{width:16px;height:16px}
+.row.inv{background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.row .pill+.pill{margin-left:-6px}
+body.dark:not(.steel) .pill:not(.ok){background:rgb(255 255 255 / .12)}
+
+.row.sl{gap:12px}
+.row.sl .row-t{flex:0 0 auto;max-width:48%}
+input[type=range]{flex:1;accent-color:var(--acc);height:28px;min-width:0}
