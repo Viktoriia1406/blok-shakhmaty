@@ -58,14 +58,29 @@ const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="
 
 // ---------- Фигуры ----------
 const pieceCache = {};
-function pieceURL(type, color) {
-  const k = type + color;
-  if (!pieceCache[k]) {
-    const fill = color === 'w' ? '#ffffff' : '#26262b';
-    const stroke = color === 'w' ? '#1c1c1e' : '#0b0b0d';
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="${SHAPES[type]}" fill="${fill}" stroke="${stroke}" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
-    pieceCache[k] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-  }
+// Наборы фигур: [светлые: верх, низ, контур], [тёмные: верх, низ, контур], блик, звёзды
+const PIECE_SETS = {
+  classic: { w: ['#ffffff', '#ffffff', '#1c1c1e'], b: ['#2c2c30', '#26262b', '#0b0b0d'] },
+  glass: { w: ['#ffffff', '#cfe3ff', '#7d93b8'], b: ['#5c6680', '#1f2433', '#141826'], glass: true },
+  wood: { w: ['#f6dfb4', '#d9b27a', '#8a5a2b'], b: ['#8a5532', '#4a2a14', '#2a170a'], gloss: .18 },
+  ruby: { w: ['#f4fbff', '#bfe3f5', '#5f8fae'], b: ['#ff7a85', '#c1121f', '#6e0a12'], glass: true },
+  emerald: { w: ['#fff6d6', '#e6c35c', '#8d6b12'], b: ['#5fe0a8', '#0f8a5f', '#07432e'], gloss: .3 },
+  magic: { w: ['#ffffff', '#d9d4ff', '#6c63b8'], b: ['#8b6cf0', '#2b1a6b', '#150b3d'], gloss: .25, stars: true },
+};
+function pieceSVG(type, color, set) {
+  const S = PIECE_SETS[set] || PIECE_SETS.classic, [top, bot, line] = S[color], id = set + type + color, d = SHAPES[type];
+  const op = S.glass ? (color === 'w' ? .78 : .86) : 1;
+  const stars = S.stars ? `<g fill="${color === 'w' ? '#8b7cf0' : '#ffe58a'}" clip-path="url(#c${id})"><path d="M44 60l1.5 3.5 3.5 1.5-3.5 1.5L44 70l-1.5-3.5L39 65l3.5-1.5zM58 48l1 2.4 2.4 1-2.4 1-1 2.4-1-2.4-2.4-1 2.4-1zM52 72l.8 1.8 1.8.8-1.8.8-.8 1.8-.8-1.8-1.8-.8 1.8-.8z"/></g>` : '';
+  const shine = (S.glass || S.gloss) ? `<g clip-path="url(#c${id})"><ellipse cx="36" cy="34" rx="9" ry="26" fill="#fff" opacity="${S.glass ? .55 : S.gloss}"/><rect x="18" y="84" width="64" height="6" fill="#000" opacity=".12"/></g>` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs>
+    <linearGradient id="g${id}" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bot}"/></linearGradient>
+    <clipPath id="c${id}"><path d="${d}"/></clipPath></defs>
+    <path d="${d}" fill="url(#g${id})" fill-opacity="${op}" stroke="${line}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${shine}${stars}</svg>`;
+}
+function pieceURL(type, color, set) {
+  set = set || (typeof P !== 'undefined' && P.pieces) || 'classic';
+  const k = set + type + color;
+  if (!pieceCache[k]) pieceCache[k] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(pieceSVG(type, color, set));
   return pieceCache[k];
 }
 const THEMES = {
@@ -127,12 +142,12 @@ function moveSound(mv, chess) {
 }
 document.addEventListener('pointerdown', () => { if (AC && AC.state === 'suspended') AC.resume(); }, { passive: true });
 
-const BOARDS = { slate: ['#e7eaf0', '#8c97aa'], green: ['#eeeed2', '#769656'], blue: ['#dee3e6', '#8ca2ad'], wood: ['#f0d9b5', '#b58863'] };
+const BOARDS = { slate: ['#e7eaf0', '#8c97aa'], green: ['#eeeed2', '#769656'], blue: ['#dee3e6', '#8ca2ad'], wood: ['#f0d9b5', '#b58863'], marble: ['#f3f1ee', '#b9b2a8'], lilac: ['#efeafc', '#a99bd6'], mint: ['#e8f5ee', '#7fb69a'], coral: ['#fdeee8', '#e3a08c'] };
 
 // ---------- Аккаунт и прогресс ----------
 let AUTH = ls.get('chess_auth', null); // { token, name }
 const progKey = () => 'chess_prog:' + (AUTH ? AUTH.name.toLowerCase() : '_');
-const DEF_P = { lessons: {}, puzzles: {}, stats: { w: 0, d: 0, l: 0 }, board: 'slate', theme: 'sky', sound: true };
+const DEF_P = { lessons: {}, puzzles: {}, stats: { w: 0, d: 0, l: 0 }, board: 'slate', theme: 'sky', sound: true, pieces: 'classic', snow: true };
 let P = { ...DEF_P };
 function loadP() { const p = ls.get(progKey(), {}); P = { ...DEF_P, ...p, stats: { ...DEF_P.stats, ...(p.stats || {}) } }; }
 function mergeP(remote) {
@@ -144,6 +159,8 @@ function mergeP(remote) {
   if (remote.board && BOARDS[remote.board]) P.board = remote.board;
   if (remote.theme && THEMES[remote.theme]) P.theme = remote.theme;
   if (typeof remote.sound === 'boolean') P.sound = remote.sound;
+  if (remote.pieces && PIECE_SETS[remote.pieces]) P.pieces = remote.pieces;
+  if (typeof remote.snow === 'boolean') P.snow = remote.snow;
 }
 let syncT = null;
 function saveP() {
@@ -152,7 +169,7 @@ function saveP() {
   syncT = setTimeout(() => { if (AUTH) api('/api/progress', { token: AUTH.token, progress: P }).catch(() => {}); }, 800);
 }
 function applyBoard() {
-  applyTheme();
+  applyTheme(); applySnow();
   const [l, d] = BOARDS[P.board] || BOARDS.slate;
   document.documentElement.style.setProperty('--sq-l', l);
   document.documentElement.style.setProperty('--sq-d', d);
@@ -380,7 +397,10 @@ function tabProfile() {
     <p class="foot">${t('sync_note')}</p>
     <h2 class="sec">${t('background')}</h2>
     <div class="themes">${Object.entries(THEMES).map(([id, [b1, b2, a]]) => `<button class="bopt ${P.theme === id ? 'on' : ''}" data-theme="${id}"><span class="mini th" style="--l:${b1};--d:${b2};--a:${a}"></span>${t('th_' + id)}</button>`).join('')}</div>
-    <div class="group"><div class="row static"><span class="row-t"><b>${t('sounds')}</b><small>${t('sounds_sub')}</small></span><button class="tog ${P.sound !== false ? 'on' : ''}" data-act="sound"></button></div></div>
+    <div class="group"><div class="row static"><span class="row-t"><b>${t('sounds')}</b><small>${t('sounds_sub')}</small></span><button class="tog ${P.sound !== false ? 'on' : ''}" data-act="sound"></button></div>
+      <div class="row static"><span class="row-t"><b>${t('snow')}</b><small>${t('snow_sub')}</small></span><button class="tog ${P.snow !== false ? 'on' : ''}" data-act="snow"></button></div></div>
+    <h2 class="sec">${t('pieces')}</h2>
+    <div class="psets">${Object.keys(PIECE_SETS).map(id => `<button class="pset ${P.pieces === id ? 'on' : ''}" data-pieces="${id}"><span class="pv">${['k', 'q', 'n'].map(tp => `<img src="${pieceURL(tp, 'w', id)}">`).join('')}${['k', 'n'].map(tp => `<img src="${pieceURL(tp, 'b', id)}">`).join('')}</span>${t('ps_' + id)}</button>`).join('')}</div>
     <h2 class="sec">${t('board')}</h2>
     <div class="boards">${Object.entries(BOARDS).map(([id, [l, d]]) => `<button class="bopt ${P.board === id ? 'on' : ''}" data-board="${id}"><span class="mini" style="--l:${l};--d:${d}"></span>${t('b_' + id)}</button>`).join('')}</div>
     <h2 class="sec">${t('language')}</h2>
@@ -403,7 +423,9 @@ function bindTab(tab) {
   if (tab === 'profile') {
     on('[data-board]', b => { P.board = b.dataset.board; saveP(); applyBoard(); render(); });
     on('[data-lang]', b => setLang(b.dataset.lang));
+    on('[data-pieces]', b => { P.pieces = b.dataset.pieces; saveP(); sound('move'); render(); });
     on('[data-theme]', b => { P.theme = b.dataset.theme; saveP(); applyTheme(); render(); });
+    on('[data-act=snow]', () => { P.snow = P.snow === false; saveP(); applySnow(); render(); });
     on('[data-act=sound]', () => { P.sound = P.sound === false; saveP(); if (P.sound) sound('move'); render(); });
     on('[data-act=logout]', async () => {
       if (!(await confirmSheet(t('logout_q'), t('logout'), true))) return;
@@ -718,6 +740,36 @@ function renderPuzzle() {
     const n = $('#fb').querySelector('[data-next]'); if (n) n.onclick = () => go({ name: 'puzzle', id: nxt.id });
     const h = $('#fb').querySelector('[data-home]'); if (h) h.onclick = () => go({ name: 'tabs', tab: 'puzzles' });
   });
+}
+
+// ---------- Снежинки: мелкие, редкие, медленные ----------
+let snow = null;
+function applySnow() {
+  const on = P.snow !== false;
+  if (!on) { if (snow) { cancelAnimationFrame(snow.raf); snow.cv.remove(); snow = null; } return; }
+  if (snow) return;
+  const cv = document.createElement('canvas'); cv.className = 'snow'; document.body.appendChild(cv);
+  const ctx = cv.getContext('2d'); const dpr = Math.min(2, window.devicePixelRatio || 1);
+  let W = 0, H = 0;
+  const size = () => { W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  size(); addEventListener('resize', size);
+  const N = Math.round(Math.min(45, Math.max(22, innerWidth * innerHeight / 22000)));
+  const flakes = Array.from({ length: N }, () => ({ x: Math.random() * W, y: Math.random() * H, r: .8 + Math.random() * 1.5, v: 10 + Math.random() * 16, ph: Math.random() * 6.28, sw: 6 + Math.random() * 12, a: .55 + Math.random() * .4 }));
+  let last = performance.now();
+  const tick = now => {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    ctx.clearRect(0, 0, W, H);
+    for (const f of flakes) {
+      f.y += f.v * dt; f.ph += dt * .6;
+      if (f.y > H + 4) { f.y = -4; f.x = Math.random() * W; }
+      const x = f.x + Math.sin(f.ph) * f.sw;
+      ctx.globalAlpha = f.a; ctx.fillStyle = '#fff';
+      ctx.shadowColor = 'rgba(120,140,190,.45)'; ctx.shadowBlur = 2;
+      ctx.beginPath(); ctx.arc(x, f.y, f.r, 0, 6.283); ctx.fill();
+    }
+    snow.raf = requestAnimationFrame(tick);
+  };
+  snow = { cv, raf: requestAnimationFrame(tick) };
 }
 
 // ---------- Старт ----------
